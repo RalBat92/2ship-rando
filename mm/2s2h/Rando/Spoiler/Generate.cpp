@@ -1,5 +1,6 @@
 #include "Spoiler.h"
 #include "Rando/Rando.h"
+#include "Rando/EntranceShuffle.h"
 
 namespace Rando {
 
@@ -42,6 +43,8 @@ nlohmann::json GenerateFromSaveContext() {
                 Rando::StaticData::Items[RANDO_SAVE_CHECKS[randoCheckId].randoItemId].spoilerName;
         }
     }
+
+    Rando::EntranceShuffle::WriteToSpoiler(spoiler);
 
     return spoiler;
 }

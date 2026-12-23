@@ -6504,6 +6504,8 @@ void func_808354A4(PlayState* play, s32 exitIndex, s32 arg2) {
 
         Scene_SetExitFade(play);
     } else {
+        GameInteractor_Should(VB_SET_NEXT_ENTRANCE, true, &play->nextEntrance);
+
         if (arg2) {
             gSaveContext.respawn[RESPAWN_MODE_DOWN].entrance = play->nextEntrance;
             func_80169EFC(play);

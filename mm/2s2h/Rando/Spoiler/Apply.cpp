@@ -1,5 +1,6 @@
 #include "Spoiler.h"
 #include "Rando/Rando.h"
+#include "Rando/EntranceShuffle.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "ShipUtils.h"
 
@@ -22,6 +23,8 @@ void ApplyToSaveContext(nlohmann::json spoiler) {
     if (!RANDO_SAVE_OPTIONS[RO_SHUFFLE_GOLD_SKULLTULAS]) {
         RANDO_SAVE_OPTIONS[RO_SKULLTULA_TOKENS_REQUIRED] = SPIDER_HOUSE_TOKENS_REQUIRED;
     }
+
+    Rando::EntranceShuffle::ReadFromSpoiler(spoiler);
 
     auto startingItems = Rando::GetStartingItemsFromSpoiler(spoiler);
     Rando::SetStartingItemsInSave(gSaveContext.save.shipSaveInfo.rando, startingItems);

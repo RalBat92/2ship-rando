@@ -2,6 +2,7 @@
 #include "2s2h/ShipInit.hpp"
 
 #include "Logic.h"
+#include "2s2h/Rando/EntranceShuffle.h"
 
 namespace Rando {
 
@@ -29,6 +30,21 @@ uint64_t gCurrentRegionTime = 0;
 // ENTRANCE(GROTTOS, 29) = RR_IKANA_CANYON_GROTTO
 // ENTRANCE(GROTTOS, 30) = RR_IKANA_GRAVEYARD_GROTTO
 // ENTRANCE(GROTTOS, 31) = RR_ROAD_TO_IKANA_GROTTO
+
+// A shuffled door also needs whatever the interior's own door needed (opening hours, masks...), because those rules
+// often come from the people inside rather than from the door itself.
+bool CanUseVanillaExitTo(s32 entrance) {
+    static std::map<s32, RandoRegionExit*> exitsByDestination;
+    if (exitsByDestination.empty()) {
+        for (auto& [randoRegionId, randoRegion] : Regions) {
+            for (auto& [toEntrance, regionExit] : randoRegion.exits) {
+                exitsByDestination[toEntrance] = &regionExit;
+            }
+        }
+    }
+    auto it = exitsByDestination.find(entrance);
+    return it == exitsByDestination.end() || it->second->condition();
+}
 
 RandoRegionId GetRegionIdFromEntrance(s32 entrance) {
     static std::map<s32, RandoRegionId> entranceToRegionId;
@@ -207,8 +223,9 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
         // Set global time for check evaluation
         gCurrentRegionTime = currentTime;
 
-        RandoRegionId connectedRegionId = GetRegionIdFromEntrance(exitId);
-        if (regionExit.condition()) {
+        s32 destination = Rando::EntranceShuffle::GetOverride(exitId);
+        RandoRegionId connectedRegionId = GetRegionIdFromEntrance(destination);
+        if (regionExit.condition() && (destination == exitId || CanUseVanillaExitTo(destination))) {
             auto& targetRegion = Regions[connectedRegionId];
             RegionTimeState incomingState = { .timeSlices = currentTime,
                                               .canStayOverTime = targetRegion.canStayOverTime };
