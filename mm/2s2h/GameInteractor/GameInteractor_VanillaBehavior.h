@@ -2244,6 +2244,14 @@ typedef enum {
     // true
     // ```
     // #### `args`
+    // - `*u16` (`play->nextEntrance`, already set from the scene's exit list)
+    VB_SET_NEXT_ENTRANCE,
+
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
     // - `*Player`
     // - `u32` (damage flags)
     VB_SET_PLAYER_CYLINDER_OC_FLAGS,

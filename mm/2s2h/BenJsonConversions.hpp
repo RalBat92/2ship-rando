@@ -61,6 +61,10 @@ inline void to_json(json& j, const RandoSaveInfo& rando) {
         { "sariaHintsAvailable", rando.sariaHintsAvailable },
         { "sariaPriorityItems", rando.sariaPriorityItems },
     };
+    j["entranceOverrides"] = json::array();
+    for (u8 i = 0; i < rando.entranceOverrideCount; i++) {
+        j["entranceOverrides"].push_back({ rando.entranceOverrides[i][0], rando.entranceOverrides[i][1] });
+    }
 }
 
 inline void from_json(const json& j, RandoSaveInfo& rando) {
@@ -68,12 +72,27 @@ inline void from_json(const json& j, RandoSaveInfo& rando) {
     j.at("randoEvents").get_to(rando.randoEvents);
     j.at("randoSaveChecks").get_to(rando.randoSaveChecks);
     j.at("finalSeed").get_to(rando.finalSeed);
-    j.at("randoSaveOptions").get_to(rando.randoSaveOptions);
+    // Saves from before an option was added have a shorter list; missing options read as 0.
+    const json& options = j.at("randoSaveOptions");
+    for (size_t i = 0; i < RO_MAX; i++) {
+        rando.randoSaveOptions[i] = i < options.size() ? options[i].get<u32>() : 0;
+    }
     j.at("randoStartingItems").get_to(rando.randoStartingItems);
     j.at("foundDungeonKeys").get_to(rando.foundDungeonKeys);
     j.at("foundTriforcePieces").get_to(rando.foundTriforcePieces);
     j.at("sariaHintsAvailable").get_to(rando.sariaHintsAvailable);
     j.at("sariaPriorityItems").get_to(rando.sariaPriorityItems);
+    rando.entranceOverrideCount = 0;
+    if (j.contains("entranceOverrides")) {
+        for (const json& entry : j["entranceOverrides"]) {
+            if (rando.entranceOverrideCount >= RANDO_ENTRANCE_OVERRIDES_MAX) {
+                break;
+            }
+            rando.entranceOverrides[rando.entranceOverrideCount][0] = entry.at(0).get<u16>();
+            rando.entranceOverrides[rando.entranceOverrideCount][1] = entry.at(1).get<u16>();
+            rando.entranceOverrideCount++;
+        }
+    }
 }
 
 inline void to_json(json& j, const Vec3f& vec) {

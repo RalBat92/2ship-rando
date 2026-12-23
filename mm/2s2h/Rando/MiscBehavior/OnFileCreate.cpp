@@ -2,6 +2,7 @@
 #include "Rando/Rando.h"
 #include "Rando/Spoiler/Spoiler.h"
 #include "Rando/Logic/Logic.h"
+#include "Rando/EntranceShuffle.h"
 #include "2s2h/ShipUtils.h"
 #include <libultraship/bridge/consolevariablebridge.h>
 #include "ClockShuffle.h"
@@ -171,8 +172,10 @@ void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
                         }
                     }
                 } else if (RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_NO_LOGIC) {
+                    Rando::EntranceShuffle::Shuffle();
                     Rando::Logic::ApplyNoLogicToSaveContext(checkPool, itemPool);
                 } else if (RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_NEARLY_NO_LOGIC) {
+                    Rando::EntranceShuffle::Shuffle();
                     Rando::Logic::ApplyNearlyNoLogicToSaveContext(checkPool, itemPool);
                 } else if (RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_GLITCHLESS) {
                     // Various things can result in failed generation now (confined placement, junked items,
@@ -182,6 +185,8 @@ void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
                         std::vector<RandoCheckId> attemptCheckPool = checkPool;
                         std::vector<RandoItemId> attemptItemPool = itemPool;
                         try {
+                            // A new entrance layout each attempt, since one layout can strand checks
+                            Rando::EntranceShuffle::Shuffle();
                             Rando::Logic::ApplyGlitchlessLogicToSaveContext(attemptCheckPool, attemptItemPool);
                             break;
                         } catch (const std::exception& e) {

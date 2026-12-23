@@ -379,6 +379,8 @@ typedef struct RandoSaveCheck {
     u16 price; // Only applicable for shops/merchants
 } RandoSaveCheck;
 
+#define RANDO_ENTRANCE_OVERRIDES_MAX 128
+
 typedef struct RandoSaveInfo {
     u16 randoInf[(RANDO_INF_MAX + 15) / 16];
     u8 randoEvents[RE_MAX]; // This is purely for logic tracking, not to be used for anything else
@@ -391,6 +393,8 @@ typedef struct RandoSaveInfo {
     u8 sariaHintsAvailable;
     u16 sariaPriorityItems[16];
     u16 additionalItemCounts[RI_MAX];
+    u8 entranceOverrideCount;
+    u16 entranceOverrides[RANDO_ENTRANCE_OVERRIDES_MAX][2]; // { entrance an exit normally uses, entrance it uses now }
 } RandoSaveInfo;
 
 // These are values added by 2S2H that we need to be persisted to the save file
