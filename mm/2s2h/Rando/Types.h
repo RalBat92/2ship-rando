@@ -3344,6 +3344,7 @@ typedef enum {
     RO_TRIFORCE_PIECES_REQUIRED,
     // Appended after the sorted list so saved option indices don't move.
     RO_SHUFFLE_INTERIOR_ENTRANCES,
+    RO_SHUFFLE_GROTTOS,
     RO_MAX,
 } RandoOptionId;
 

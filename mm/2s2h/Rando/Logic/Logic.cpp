@@ -46,6 +46,20 @@ bool CanUseVanillaExitTo(s32 entrance) {
     return it == exitsByDestination.end() || it->second->condition();
 }
 
+// The region with the hole that leads into `grotto` in the vanilla game.
+RandoRegionId GetGrottoHoleRegion(s32 grotto) {
+    static std::map<s32, RandoRegionId> holeRegions;
+    if (holeRegions.empty()) {
+        for (auto& [randoRegionId, randoRegion] : Regions) {
+            for (auto& [toEntrance, _] : randoRegion.exits) {
+                holeRegions[toEntrance] = randoRegionId;
+            }
+        }
+    }
+    auto it = holeRegions.find(grotto);
+    return it != holeRegions.end() ? it->second : RR_MAX;
+}
+
 RandoRegionId GetRegionIdFromEntrance(s32 entrance) {
     static std::map<s32, RandoRegionId> entranceToRegionId;
     if (entranceToRegionId.empty()) {
@@ -63,7 +77,12 @@ RandoRegionId GetRegionIdFromEntrance(s32 entrance) {
     }
 
     s32 modifiedEntrance = entrance;
-    if (entrance == ENTRANCE(GROTTOS, 4)) {
+    if (Rando::EntranceShuffle::IsGrottoShuffled() &&
+        (entrance == ENTRANCE(GROTTOS, 4) || entrance == ENTRANCE(GROTTOS, 10))) {
+        // With shuffled grottos the outside scene no longer tells which grotto this is, but the respawn data does.
+        modifiedEntrance =
+            Rando::EntranceShuffle::GetGrottoFromRoom(entrance, gSaveContext.respawn[RESPAWN_MODE_UNK_3].data);
+    } else if (entrance == ENTRANCE(GROTTOS, 4)) {
         switch (gSaveContext.respawn[RESPAWN_MODE_DOWN].entrance) {
             case ENTRANCE(TERMINA_FIELD, 0):
                 modifiedEntrance = gSaveContext.respawn[RESPAWN_MODE_UNK_3].data == 0x3F ? ENTRANCE(GROTTOS, 19)
@@ -225,7 +244,13 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
 
         s32 destination = Rando::EntranceShuffle::GetOverride(exitId);
         RandoRegionId connectedRegionId = GetRegionIdFromEntrance(destination);
-        if (regionExit.condition() && (destination == exitId || CanUseVanillaExitTo(destination))) {
+        bool grottoHole = Rando::EntranceShuffle::IsShuffledGrotto(exitId);
+        if (Rando::EntranceShuffle::IsShuffledGrotto(regionExit.returnEntrance)) {
+            // Climbing out of a grotto returns to the hole that led into it.
+            connectedRegionId = GetGrottoHoleRegion(Rando::EntranceShuffle::GetGrottoHole(regionExit.returnEntrance));
+        }
+        // A grotto hole's requirement is about opening the hole, not about the grotto behind it.
+        if (regionExit.condition() && (destination == exitId || grottoHole || CanUseVanillaExitTo(destination))) {
             auto& targetRegion = Regions[connectedRegionId];
             RegionTimeState incomingState = { .timeSlices = currentTime,
                                               .canStayOverTime = targetRegion.canStayOverTime };

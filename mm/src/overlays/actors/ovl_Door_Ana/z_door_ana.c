@@ -154,6 +154,7 @@ void DoorAna_WaitOpen(DoorAna* this, PlayState* play) {
                 }
 
                 play->nextEntrance = sEntrances[destinationIdx];
+                GameInteractor_Should(VB_SET_GROTTO_ENTRANCE, true, &play->nextEntrance);
             }
 
             DoorAna_SetupAction(this, DoorAna_GrabLink);

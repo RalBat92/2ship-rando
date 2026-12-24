@@ -723,7 +723,16 @@ static void DrawLogicConditionsTab() {
         UIWidgets::CheckboxOptions().Tooltip(
             "Doors to houses, shops, Great Fairy Fountains and Zora Hall rooms lead to a random one of those "
             "interiors. Leaving an interior puts you back outside the door you came in through.\n\n"
-            "Not shuffled: grottos, dungeons, the Clock Tower, the Milk Bar and interiors with scripted entries.\n\n"
+            "Not shuffled: grottos (see below), dungeons, the Clock Tower, the Milk Bar and interiors with scripted "
+            "entries.\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Grottos", Rando::StaticData::Options[RO_SHUFFLE_GROTTOS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Grotto holes lead to a random grotto. Climbing out puts you back at the hole you jumped into.\n\n"
+            "Shuffled: the 24 grottos in Termina Field, the swamp, the mountains, the coast and Ikana, Lone Peak "
+            "Shrine included.\n\n"
+            "Not shuffled: the Deku Palace bean grotto and the Goron Village lens cave, which are regular exits.\n\n"
             "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();

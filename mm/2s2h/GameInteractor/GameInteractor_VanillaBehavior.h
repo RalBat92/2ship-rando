@@ -2252,6 +2252,14 @@ typedef enum {
     // true
     // ```
     // #### `args`
+    // - `*u16` (`play->nextEntrance`, already set to the grotto's room; the grotto's respawn data is already saved)
+    VB_SET_GROTTO_ENTRANCE,
+
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
     // - `*Player`
     // - `u32` (damage flags)
     VB_SET_PLAYER_CYLINDER_OC_FLAGS,

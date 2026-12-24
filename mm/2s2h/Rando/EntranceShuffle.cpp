@@ -68,7 +68,50 @@ static const InteriorDoor sInteriorDoors[] = {
 };
 // clang-format on
 
-static_assert(ARRAY_COUNT(sInteriorDoors) * 2 <= RANDO_ENTRANCE_OVERRIDES_MAX, "Entrance table too small");
+// Grotto holes. Most grottos share one room (GROTTOS 4, or GROTTOS 10 for the cow grottos) and are told apart by the
+// hole's respawn data, so the logic gives each of them its own unused GROTTOS entrance (see Logic.cpp). Climbing out
+// of any grotto returns the player to the hole they jumped into, so shuffling only the way in keeps them coupled.
+struct Grotto {
+    s32 id;         // Entrance the logic uses for this grotto
+    s32 room;       // Entrance the hole actually loads
+    s8 data;        // Respawn data the hole saves (chest and grass of the shared rooms)
+    bool matchData; // The scene has another hole into the same room
+    SceneId scene;
+    SceneId otherScene; // Seasonal version of the scene, or SCENE_MAX
+    const char* name;
+};
+
+// clang-format off
+static const Grotto sGrottos[] = {
+    { ENTRANCE(GROTTOS, 0),  ENTRANCE(GROTTOS, 0),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Gossip Stone Grotto 3" },
+    { ENTRANCE(GROTTOS, 1),  ENTRANCE(GROTTOS, 1),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Gossip Stone Grotto 1" },
+    { ENTRANCE(GROTTOS, 2),  ENTRANCE(GROTTOS, 2),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Gossip Stone Grotto 4" },
+    { ENTRANCE(GROTTOS, 3),  ENTRANCE(GROTTOS, 3),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Gossip Stone Grotto 2" },
+    { ENTRANCE(GROTTOS, 7),  ENTRANCE(GROTTOS, 7),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Dodongo Grotto" },
+    { ENTRANCE(GROTTOS, 9),  ENTRANCE(GROTTOS, 9),  31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Business Scrub Grotto" },
+    { ENTRANCE(GROTTOS, 11), ENTRANCE(GROTTOS, 11), 31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Bio Baba Grotto" },
+    { ENTRANCE(GROTTOS, 13), ENTRANCE(GROTTOS, 13), 31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Peahat Grotto" },
+    { ENTRANCE(GROTTOS, 17), ENTRANCE(GROTTOS, 10), 31,   false, SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Cow Grotto" },
+    { ENTRANCE(GROTTOS, 18), ENTRANCE(GROTTOS, 4),  -102, true,  SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Pillar Grotto" },
+    { ENTRANCE(GROTTOS, 19), ENTRANCE(GROTTOS, 4),  63,   true,  SCENE_00KEIKOKU,         SCENE_MAX,           "Termina Field Tall Grass Grotto" },
+    { ENTRANCE(GROTTOS, 20), ENTRANCE(GROTTOS, 4),  62,   false, SCENE_24KEMONOMITI,      SCENE_MAX,           "Road to Southern Swamp Grotto" },
+    { ENTRANCE(GROTTOS, 21), ENTRANCE(GROTTOS, 4),  61,   false, SCENE_20SICHITAI,        SCENE_20SICHITAI2,   "Southern Swamp Grotto" },
+    { ENTRANCE(GROTTOS, 22), ENTRANCE(GROTTOS, 4),  92,   false, SCENE_26SARUNOMORI,      SCENE_MAX,           "Woods of Mystery Grotto" },
+    { ENTRANCE(GROTTOS, 23), ENTRANCE(GROTTOS, 4),  59,   false, SCENE_10YUKIYAMANOMURA2, SCENE_MAX,           "Mountain Village Tunnel Grotto" },
+    { ENTRANCE(GROTTOS, 24), ENTRANCE(GROTTOS, 4),  -103, false, SCENE_17SETUGEN,         SCENE_17SETUGEN2,    "Twin Islands Ramp Grotto" },
+    { ENTRANCE(GROTTOS, 5),  ENTRANCE(GROTTOS, 5),  -1,   false, SCENE_17SETUGEN,         SCENE_17SETUGEN2,    "Lone Peak Shrine" },
+    { ENTRANCE(GROTTOS, 25), ENTRANCE(GROTTOS, 4),  51,   false, SCENE_14YUKIDAMANOMITI,  SCENE_MAX,           "Path to Snowhead Grotto" },
+    { ENTRANCE(GROTTOS, 26), ENTRANCE(GROTTOS, 4),  55,   false, SCENE_30GYOSON,          SCENE_MAX,           "Great Bay Coast Fisherman Grotto" },
+    { ENTRANCE(GROTTOS, 27), ENTRANCE(GROTTOS, 10), -1,   false, SCENE_30GYOSON,          SCENE_MAX,           "Great Bay Coast Cow Grotto" },
+    { ENTRANCE(GROTTOS, 28), ENTRANCE(GROTTOS, 4),  -107, false, SCENE_31MISAKI,          SCENE_MAX,           "Zora Cape Grotto" },
+    { ENTRANCE(GROTTOS, 29), ENTRANCE(GROTTOS, 4),  -76,  false, SCENE_IKANA,             SCENE_MAX,           "Ikana Canyon Grotto" },
+    { ENTRANCE(GROTTOS, 30), ENTRANCE(GROTTOS, 4),  -72,  false, SCENE_BOTI,              SCENE_MAX,           "Ikana Graveyard Grotto" },
+    { ENTRANCE(GROTTOS, 31), ENTRANCE(GROTTOS, 4),  -106, false, SCENE_IKANAMAE,          SCENE_MAX,           "Road to Ikana Grotto" },
+};
+// clang-format on
+
+static_assert(ARRAY_COUNT(sInteriorDoors) * 2 + ARRAY_COUNT(sGrottos) <= RANDO_ENTRANCE_OVERRIDES_MAX,
+              "Entrance table too small");
 
 static RandoSaveInfo& Save() {
     return gSaveContext.save.shipSaveInfo.rando;
@@ -81,37 +124,101 @@ static void AddOverride(s32 from, s32 to) {
     save.entranceOverrideCount++;
 }
 
+static const Grotto* FindGrotto(s32 id) {
+    for (const Grotto& grotto : sGrottos) {
+        if (grotto.id == id) {
+            return &grotto;
+        }
+    }
+    return nullptr;
+}
+
 static const char* DoorName(s32 entrance) {
     for (const InteriorDoor& door : sInteriorDoors) {
         if (door.inside == entrance || door.outside == entrance) {
             return door.name;
         }
     }
+    if (const Grotto* grotto = FindGrotto(entrance)) {
+        return grotto->name;
+    }
     return "Unknown";
+}
+
+static std::vector<size_t> RandomOrder(size_t count) {
+    std::vector<size_t> order(count);
+    std::iota(order.begin(), order.end(), 0);
+    for (size_t i = count - 1; i > 0; i--) {
+        std::swap(order[i], order[Ship_Random(0, i + 1)]);
+    }
+    return order;
 }
 
 void Shuffle() {
     auto& save = Save();
     save.entranceOverrideCount = 0;
 
-    if (!RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
-        return;
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sInteriorDoors));
+
+        // Door A leads into interior B, and leaving B puts the player back outside door A.
+        for (size_t a = 0; a < destination.size(); a++) {
+            const InteriorDoor& door = sInteriorDoors[a];
+            const InteriorDoor& interior = sInteriorDoors[destination[a]];
+            AddOverride(door.inside, interior.inside);
+            AddOverride(interior.outside, door.outside);
+        }
     }
 
-    const size_t count = ARRAY_COUNT(sInteriorDoors);
-    std::vector<size_t> destination(count);
-    std::iota(destination.begin(), destination.end(), 0);
-    for (size_t i = count - 1; i > 0; i--) {
-        std::swap(destination[i], destination[Ship_Random(0, i + 1)]);
-    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_GROTTOS]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sGrottos));
 
-    // Door A leads into interior B, and leaving B puts the player back outside door A.
-    for (size_t a = 0; a < count; a++) {
-        const InteriorDoor& door = sInteriorDoors[a];
-        const InteriorDoor& interior = sInteriorDoors[destination[a]];
-        AddOverride(door.inside, interior.inside);
-        AddOverride(interior.outside, door.outside);
+        // Hole A leads into grotto B. Climbing out of B already returns to hole A through the respawn point.
+        for (size_t a = 0; a < destination.size(); a++) {
+            AddOverride(sGrottos[a].id, sGrottos[destination[a]].id);
+        }
     }
+}
+
+bool IsGrottoShuffled() {
+    return IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_GROTTOS] && Save().entranceOverrideCount > 0;
+}
+
+bool IsShuffledGrotto(s32 entrance) {
+    return IsGrottoShuffled() && FindGrotto(entrance) != nullptr;
+}
+
+s32 GetGrottoHole(s32 grotto) {
+    auto& save = Save();
+    for (u8 i = 0; i < save.entranceOverrideCount; i++) {
+        if (save.entranceOverrides[i][1] == grotto && FindGrotto(save.entranceOverrides[i][0]) != nullptr) {
+            return save.entranceOverrides[i][0];
+        }
+    }
+    return grotto;
+}
+
+s32 GetGrottoFromRoom(s32 room, s8 data) {
+    for (const Grotto& grotto : sGrottos) {
+        if (grotto.room == room && grotto.room != grotto.id && grotto.data == data) {
+            return grotto.id;
+        }
+    }
+    return room;
+}
+
+// Which grotto of the table a hole in the current scene is, or nullptr for holes that aren't shuffled.
+static const Grotto* GetHoleGrotto(s32 room, s8 data) {
+    for (const Grotto& grotto : sGrottos) {
+        if (grotto.room != room || (gPlayState->sceneId != grotto.scene && gPlayState->sceneId != grotto.otherScene)) {
+            continue;
+        }
+        if (grotto.matchData && grotto.data != data) {
+            continue;
+        }
+        return &grotto;
+    }
+    return nullptr;
 }
 
 s32 GetOverride(s32 entrance) {
@@ -141,8 +248,14 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
         for (const InteriorDoor& door : sInteriorDoors) {
             goingIn |= door.inside == from;
         }
-        std::string label = goingIn ? std::string(DoorName(from)) + " door -> " + DoorName(to)
-                                    : std::string("Leaving ") + DoorName(from) + " -> outside " + DoorName(to);
+        std::string label;
+        if (FindGrotto(from) != nullptr) {
+            label = std::string(DoorName(from)) + " hole -> " + DoorName(to);
+        } else if (goingIn) {
+            label = std::string(DoorName(from)) + " door -> " + DoorName(to);
+        } else {
+            label = std::string("Leaving ") + DoorName(from) + " -> outside " + DoorName(to);
+        }
         spoiler["entrances"].push_back({ { "from", from }, { "to", to }, { "label", label } });
     }
 }
@@ -165,10 +278,23 @@ void ReadFromSpoiler(const nlohmann::json& spoiler) {
 void OnFileLoad() {
     COND_VB_SHOULD(VB_SET_NEXT_ENTRANCE, IS_RANDO && Save().entranceOverrideCount > 0, {
         u16* nextEntrance = va_arg(args, u16*);
-        s32 override = GetOverride(*nextEntrance);
+        // Grotto holes have their own hook below; their logic entrances reuse real GROTTOS entrance values.
+        s32 override = FindGrotto(*nextEntrance) != nullptr ? *nextEntrance : GetOverride(*nextEntrance);
         if (override != *nextEntrance) {
             SPDLOG_INFO("[EntranceShuffle] 0x{:04X} -> 0x{:04X}", *nextEntrance, override);
             *nextEntrance = override;
+        }
+    });
+
+    COND_VB_SHOULD(VB_SET_GROTTO_ENTRANCE, IsGrottoShuffled(), {
+        u16* nextEntrance = va_arg(args, u16*);
+        s8 data = gSaveContext.respawn[RESPAWN_MODE_UNK_3].data;
+        const Grotto* hole = GetHoleGrotto(*nextEntrance, data);
+        const Grotto* grotto = hole != nullptr ? FindGrotto(GetOverride(hole->id)) : nullptr;
+        if (grotto != nullptr && grotto != hole) {
+            SPDLOG_INFO("[EntranceShuffle] {} hole -> {}", hole->name, grotto->name);
+            *nextEntrance = grotto->room;
+            gSaveContext.respawn[RESPAWN_MODE_UNK_3].data = grotto->data;
         }
     });
 }
