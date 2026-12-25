@@ -3,6 +3,7 @@
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/ShipUtils.h"
 
+#include <algorithm>
 #include <numeric>
 #include <spdlog/spdlog.h>
 
@@ -85,6 +86,64 @@ static const InteriorDoor sFieldExits[] = {
 };
 // clang-format on
 
+// Connections between the areas beyond Termina Field. Each one leads from a parent area into a child area; `parent`
+// is the entry whose child area holds this connection's way in, or -1 for areas next to Termina Field. `inside` is
+// the child area's entrance and `outside` the parent area's entrance. Seasonal versions of these scenes (spring, the
+// cleared swamp) are picked by the game after the transition, so the winter and poisoned entrances cover both.
+struct AreaExit {
+    s32 inside;
+    s32 outside;
+    s8 parent;
+    const char* name;
+};
+
+// clang-format off
+static const AreaExit sAreaExits[] = {
+    /*  0 */ { ENTRANCE(SOUTHERN_SWAMP_POISONED, 0),      ENTRANCE(ROAD_TO_SOUTHERN_SWAMP, 1),       -1, "Southern Swamp" },
+    /*  1 */ { ENTRANCE(DEKU_PALACE, 0),                  ENTRANCE(SOUTHERN_SWAMP_POISONED, 3),       0, "Deku Palace" },
+    /*  2 */ { ENTRANCE(WOODFALL, 0),                     ENTRANCE(SOUTHERN_SWAMP_POISONED, 2),       0, "Woodfall" },
+    /*  3 */ { ENTRANCE(WOODS_OF_MYSTERY, 0),             ENTRANCE(SOUTHERN_SWAMP_POISONED, 7),       0, "Woods of Mystery" },
+    /*  4 */ { ENTRANCE(ROMANI_RANCH, 0),                 ENTRANCE(MILK_ROAD, 1),                    -1, "Romani Ranch" },
+    /*  5 */ { ENTRANCE(MOUNTAIN_VILLAGE_WINTER, 6),      ENTRANCE(PATH_TO_MOUNTAIN_VILLAGE, 1),     -1, "Mountain Village" },
+    /*  6 */ { ENTRANCE(PATH_TO_GORON_VILLAGE_WINTER, 0), ENTRANCE(MOUNTAIN_VILLAGE_WINTER, 2),       5, "Twin Islands" },
+    /*  7 */ { ENTRANCE(PATH_TO_SNOWHEAD, 0),             ENTRANCE(MOUNTAIN_VILLAGE_WINTER, 4),       5, "Path to Snowhead" },
+    /*  8 */ { ENTRANCE(GORON_VILLAGE_WINTER, 0),         ENTRANCE(PATH_TO_GORON_VILLAGE_WINTER, 1),  6, "Goron Village" },
+    /*  9 */ { ENTRANCE(SNOWHEAD, 0),                     ENTRANCE(PATH_TO_SNOWHEAD, 1),              7, "Snowhead" },
+    /* 10 */ { ENTRANCE(ZORA_CAPE, 0),                    ENTRANCE(GREAT_BAY_COAST, 1),              -1, "Zora Cape" },
+    /* 11 */ { ENTRANCE(IKANA_CANYON, 0),                 ENTRANCE(ROAD_TO_IKANA, 1),                -1, "Ikana Canyon" },
+    /* 12 */ { ENTRANCE(IKANA_GRAVEYARD, 0),              ENTRANCE(ROAD_TO_IKANA, 2),                -1, "Ikana Graveyard" },
+    /* 13 */ { ENTRANCE(STONE_TOWER, 0),                  ENTRANCE(IKANA_CANYON, 3),                 11, "Stone Tower" },
+};
+// clang-format on
+
+// Connection A now leads into the child area of connection `destination[A]`. Every area must still be reachable from
+// the areas next to Termina Field, which fails when an area's only way in ends up inside itself or its own children.
+static bool AllAreasReachable(const std::vector<size_t>& destination) {
+    const size_t count = ARRAY_COUNT(sAreaExits);
+    std::vector<bool> reached(count, false);
+    std::vector<size_t> open;
+    for (size_t a = 0; a < count; a++) {
+        if (sAreaExits[a].parent < 0) {
+            open.push_back(a);
+        }
+    }
+    while (!open.empty()) {
+        size_t a = open.back();
+        open.pop_back();
+        size_t area = destination[a];
+        if (reached[area]) {
+            continue;
+        }
+        reached[area] = true;
+        for (size_t b = 0; b < count; b++) {
+            if (sAreaExits[b].parent == (s8)area) {
+                open.push_back(b);
+            }
+        }
+    }
+    return std::all_of(reached.begin(), reached.end(), [](bool r) { return r; });
+}
+
 // Grotto holes. Most grottos share one room (GROTTOS 4, or GROTTOS 10 for the cow grottos) and are told apart by the
 // hole's respawn data, so the logic gives each of them its own unused GROTTOS entrance (see Logic.cpp). Climbing out
 // of any grotto returns the player to the hole they jumped into, so shuffling only the way in keeps them coupled.
@@ -127,7 +186,8 @@ static const Grotto sGrottos[] = {
 };
 // clang-format on
 
-static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits)) * 2 + ARRAY_COUNT(sGrottos) <=
+static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits)) * 2 +
+                      ARRAY_COUNT(sGrottos) <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
 
@@ -160,6 +220,16 @@ static const char* DoorName(s32 entrance) {
     for (const InteriorDoor& exit : sFieldExits) {
         if (exit.inside == entrance || exit.outside == entrance) {
             return exit.name;
+        }
+    }
+    for (const AreaExit& exit : sAreaExits) {
+        if (exit.inside == entrance) {
+            return exit.name;
+        }
+    }
+    for (const AreaExit& exit : sAreaExits) {
+        if (exit.outside == entrance) {
+            return exit.parent >= 0 ? sAreaExits[exit.parent].name : "Termina Field side";
         }
     }
     if (const Grotto* grotto = FindGrotto(entrance)) {
@@ -200,6 +270,28 @@ void Shuffle() {
         for (size_t a = 0; a < destination.size(); a++) {
             const InteriorDoor& exit = sFieldExits[a];
             const InteriorDoor& area = sFieldExits[destination[a]];
+            AddOverride(exit.inside, area.inside);
+            AddOverride(area.outside, exit.outside);
+        }
+    }
+
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_AREA_EXITS]) {
+        std::vector<size_t> destination;
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            destination = RandomOrder(ARRAY_COUNT(sAreaExits));
+            if (AllAreasReachable(destination)) {
+                break;
+            }
+        }
+        if (!AllAreasReachable(destination)) {
+            SPDLOG_ERROR("[EntranceShuffle] Couldn't connect every area, leaving area connections vanilla");
+            std::iota(destination.begin(), destination.end(), 0);
+        }
+
+        // Connection A leads into area B, and leaving B the way it was entered comes back out at connection A.
+        for (size_t a = 0; a < destination.size(); a++) {
+            const AreaExit& exit = sAreaExits[a];
+            const AreaExit& area = sAreaExits[destination[a]];
             AddOverride(exit.inside, area.inside);
             AddOverride(area.outside, exit.outside);
         }
@@ -288,8 +380,19 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             fieldExit |= exit.inside == from || exit.outside == from;
             goingIn |= exit.inside == from;
         }
+        const AreaExit* areaIn = nullptr;
+        const AreaExit* areaOut = nullptr;
+        for (const AreaExit& exit : sAreaExits) {
+            areaIn = exit.inside == from ? &exit : areaIn;
+            areaOut = exit.outside == from ? &exit : areaOut;
+        }
         std::string label;
-        if (fieldExit) {
+        if (areaIn != nullptr) {
+            label = std::string(areaIn->parent >= 0 ? sAreaExits[areaIn->parent].name : "Termina Field side") +
+                    " path to " + areaIn->name + " -> " + DoorName(to);
+        } else if (areaOut != nullptr) {
+            label = std::string("Leaving ") + areaOut->name + " the way in -> " + DoorName(to) + " side";
+        } else if (fieldExit) {
             label = goingIn
                         ? std::string("Termina Field exit to ") + DoorName(from) + " -> " + DoorName(to)
                         : std::string("Leaving ") + DoorName(from) + " toward Termina Field -> exit to " + DoorName(to);

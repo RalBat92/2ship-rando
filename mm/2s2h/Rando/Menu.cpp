@@ -742,6 +742,15 @@ static void DrawLogicConditionsTab() {
             "Heading back to Termina Field from an area puts you at the exit that led there.\n\n"
             "Riding Epona into an area she can't enter leaves her behind.\n\n"
             "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Area Connections", Rando::StaticData::Options[RO_SHUFFLE_AREA_EXITS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "The paths between the areas beyond Termina Field lead to a random one of those areas: Southern Swamp, "
+            "Deku Palace, Woodfall, Woods of Mystery, Romani Ranch, Mountain Village, Twin Islands, Path to "
+            "Snowhead, Goron Village, Snowhead, Zora Cape, Ikana Canyon, Ikana Graveyard and Stone Tower. Going back "
+            "the way you came returns you to the path you took. Every area stays reachable.\n\n"
+            "Riding Epona into an area she can't enter leaves her behind.\n\n"
+            "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));
