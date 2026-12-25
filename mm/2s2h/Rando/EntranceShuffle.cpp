@@ -2,9 +2,12 @@
 #include "Rando/Rando.h"
 #include "2s2h/GameInteractor/GameInteractor.h"
 #include "2s2h/ShipUtils.h"
+#include "Rando/Logic/Logic.h"
 
 #include <algorithm>
+#include <map>
 #include <numeric>
+#include <set>
 #include <spdlog/spdlog.h>
 
 extern "C" {
@@ -286,11 +289,228 @@ static std::vector<size_t> RandomOrder(size_t count) {
     return order;
 }
 
+// Mixed pools and decoupled entrances. Every enabled door-like category (interiors, Termina Field exits, area
+// connections, temples, minor dungeons) is shuffled here instead of on its own, keeping each category in its own pool
+// unless the pools are mixed. Going in (`inside`) is always shuffled with going in, and coming out (`outside`) with
+// coming out. Coupled, the way back out is the way in reversed; decoupled, both directions are drawn separately.
+//
+// Shuffled one entrance at a time, from the places the player can already reach, so the layout never cuts anything
+// off: when only a few unshuffled entrances are left within reach, a destination is only taken if it leads somewhere
+// with more of them. The item requirements on each exit are left to the item fill, which redraws the layout on
+// failure.
+struct EntrancePair {
+    s32 inside;
+    s32 outside;
+    int category;
+};
+
+struct EntranceGraph {
+    std::map<s32, RandoRegionId> arrival;              // Region the player arrives in through an entrance
+    std::map<s32, std::vector<RandoRegionId>> sources; // Regions with an exit leading to an entrance
+};
+
+static bool IsGrottoEntrance(s32 entrance) {
+    return (entrance >> 9) == (ENTRANCE(GROTTOS, 0) >> 9);
+}
+
+static const EntranceGraph& GetEntranceGraph() {
+    static EntranceGraph graph;
+    if (graph.arrival.empty()) {
+        for (auto& [regionId, region] : Logic::Regions) {
+            for (auto& [toEntrance, regionExit] : region.exits) {
+                graph.sources[toEntrance].push_back(regionId);
+                if (regionExit.returnEntrance != ONE_WAY_EXIT) {
+                    graph.arrival[regionExit.returnEntrance] = regionId;
+                }
+            }
+            for (s32 entrance : region.oneWayEntrances) {
+                graph.arrival[entrance] = regionId;
+            }
+        }
+    }
+    return graph;
+}
+
+// Regions reachable from the start, ignoring every requirement. Shuffled exits without a destination yet go nowhere,
+// and grottos are left out (they only ever lead back to their hole).
+static std::set<RandoRegionId> ReachableRegions(const std::map<s32, s32>& assigned, const std::set<s32>& shuffled) {
+    const EntranceGraph& graph = GetEntranceGraph();
+    std::set<RandoRegionId> reached = { RR_MAX };
+    std::vector<RandoRegionId> open = { RR_MAX };
+    while (!open.empty()) {
+        RandoRegionId regionId = open.back();
+        open.pop_back();
+        auto& region = Logic::Regions[regionId];
+        for (auto& [toEntrance, _] : region.exits) {
+            if (IsGrottoEntrance(toEntrance)) {
+                continue;
+            }
+            s32 destination = toEntrance;
+            if (shuffled.count(toEntrance)) {
+                auto it = assigned.find(toEntrance);
+                if (it == assigned.end()) {
+                    continue;
+                }
+                destination = it->second;
+            }
+            auto arrival = graph.arrival.find(destination);
+            if (arrival != graph.arrival.end() && reached.insert(arrival->second).second) {
+                open.push_back(arrival->second);
+            }
+        }
+        for (auto& [connectedId, _] : region.connections) {
+            if (reached.insert(connectedId).second) {
+                open.push_back(connectedId);
+            }
+        }
+    }
+    return reached;
+}
+
+static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed, bool decoupled,
+                             std::map<s32, s32>& assigned) {
+    const EntranceGraph& graph = GetEntranceGraph();
+    std::map<s32, int> pool; // Entrance -> pool (category, or 0 when mixed) * 2 + direction
+    std::map<s32, s32> partner;
+    std::set<s32> shuffled;
+    std::map<int, std::vector<s32>> targets;
+    for (const EntrancePair& pair : pairs) {
+        int key = (mixed ? 0 : pair.category) * 2;
+        pool[pair.inside] = key;
+        pool[pair.outside] = key + 1;
+        partner[pair.inside] = pair.outside;
+        partner[pair.outside] = pair.inside;
+        shuffled.insert(pair.inside);
+        shuffled.insert(pair.outside);
+        targets[key].push_back(pair.inside);
+        targets[key + 1].push_back(pair.outside);
+    }
+
+    auto frontierOf = [&](const std::map<s32, s32>& layout, const std::set<RandoRegionId>& reached) {
+        std::vector<s32> frontier;
+        for (auto& [entrance, _] : pool) {
+            if (layout.count(entrance)) {
+                continue;
+            }
+            auto sources = graph.sources.find(entrance);
+            if (sources == graph.sources.end()) {
+                continue;
+            }
+            for (RandoRegionId regionId : sources->second) {
+                if (reached.count(regionId)) {
+                    frontier.push_back(entrance);
+                    break;
+                }
+            }
+        }
+        return frontier;
+    };
+
+    assigned.clear();
+    while (assigned.size() < pool.size()) {
+        std::vector<s32> frontier = frontierOf(assigned, ReachableRegions(assigned, shuffled));
+        if (frontier.empty()) {
+            return false;
+        }
+        s32 from = frontier[Ship_Random(0, frontier.size())];
+        std::vector<s32>& candidates = targets[pool[from]];
+        std::vector<size_t> order = RandomOrder(candidates.size());
+
+        bool placed = false;
+        for (size_t index : order) {
+            s32 to = candidates[index];
+            std::map<s32, s32> layout = assigned;
+            layout[from] = to;
+            if (!decoupled) {
+                layout[partner[to]] = partner[from];
+            }
+            // Only look ahead when few entrances are left within reach, to keep generation quick.
+            if (layout.size() < pool.size() && frontier.size() <= 3 &&
+                frontierOf(layout, ReachableRegions(layout, shuffled)).empty()) {
+                continue;
+            }
+            candidates.erase(candidates.begin() + index);
+            if (!decoupled) {
+                std::vector<s32>& back = targets[pool[partner[from]]];
+                back.erase(std::find(back.begin(), back.end(), partner[from]));
+            }
+            assigned = std::move(layout);
+            placed = true;
+            break;
+        }
+        if (!placed) {
+            return false;
+        }
+    }
+
+    // Everything reachable in the vanilla layout has to stay reachable.
+    static std::set<RandoRegionId> vanilla;
+    if (vanilla.empty()) {
+        vanilla = ReachableRegions({}, {});
+    }
+    std::set<RandoRegionId> reached = ReachableRegions(assigned, shuffled);
+    return std::includes(reached.begin(), reached.end(), vanilla.begin(), vanilla.end());
+}
+
+static bool ShuffleMixedOrDecoupled() {
+    std::vector<EntrancePair> pairs;
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
+        for (const InteriorDoor& door : sInteriorDoors) {
+            pairs.push_back({ door.inside, door.outside, 1 });
+        }
+    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_FIELD_EXITS]) {
+        for (const InteriorDoor& exit : sFieldExits) {
+            pairs.push_back({ exit.inside, exit.outside, 2 });
+        }
+    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_AREA_EXITS]) {
+        for (const AreaExit& exit : sAreaExits) {
+            pairs.push_back({ exit.inside, exit.outside, 3 });
+        }
+    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_DUNGEON_ENTRANCES]) {
+        for (const InteriorDoor& temple : sDungeonEntrances) {
+            pairs.push_back({ temple.inside, temple.outside, 4 });
+        }
+    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES]) {
+        for (const InteriorDoor& dungeon : sMinorDungeonEntrances) {
+            pairs.push_back({ dungeon.inside, dungeon.outside, 5 });
+        }
+    }
+    if (pairs.empty()) {
+        return true;
+    }
+
+    bool mixed = RANDO_SAVE_OPTIONS[RO_MIX_ENTRANCE_POOLS];
+    bool decoupled = RANDO_SAVE_OPTIONS[RO_DECOUPLE_ENTRANCES];
+    std::map<s32, s32> assigned;
+    for (int attempt = 1; attempt <= 50; attempt++) {
+        if (ShuffleConnected(pairs, mixed, decoupled, assigned)) {
+            for (auto& [from, to] : assigned) {
+                AddOverride(from, to);
+            }
+            SPDLOG_INFO("[EntranceShuffle] {} entrances shuffled (mixed {}, decoupled {}) on attempt {}",
+                        assigned.size(), mixed, decoupled, attempt);
+            return true;
+        }
+    }
+    SPDLOG_ERROR("[EntranceShuffle] Couldn't build a connected mixed/decoupled layout, falling back to separate pools");
+    return false;
+}
+
 void Shuffle() {
     auto& save = Save();
     save.entranceOverrideCount = 0;
 
-    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
+    // Mixed or decoupled entrances replace the separate shuffles below, except for grottos.
+    bool separatePools = true;
+    if (RANDO_SAVE_OPTIONS[RO_MIX_ENTRANCE_POOLS] || RANDO_SAVE_OPTIONS[RO_DECOUPLE_ENTRANCES]) {
+        separatePools = !ShuffleMixedOrDecoupled();
+    }
+
+    if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sInteriorDoors));
 
         // Door A leads into interior B, and leaving B puts the player back outside door A.
@@ -302,7 +522,7 @@ void Shuffle() {
         }
     }
 
-    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_FIELD_EXITS]) {
+    if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_FIELD_EXITS]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sFieldExits));
 
         // Termina Field exit A leads into area B, and leaving B toward Termina Field comes back out at exit A.
@@ -314,7 +534,7 @@ void Shuffle() {
         }
     }
 
-    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_AREA_EXITS]) {
+    if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_AREA_EXITS]) {
         std::vector<size_t> destination;
         for (int attempt = 0; attempt < 1000; attempt++) {
             destination = RandomOrder(ARRAY_COUNT(sAreaExits));
@@ -336,7 +556,7 @@ void Shuffle() {
         }
     }
 
-    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_DUNGEON_ENTRANCES]) {
+    if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_DUNGEON_ENTRANCES]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sDungeonEntrances));
 
         // Temple door A leads into temple B, and leaving B through its entrance comes back out at door A.
@@ -348,7 +568,7 @@ void Shuffle() {
         }
     }
 
-    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES]) {
+    if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sMinorDungeonEntrances));
 
         // Same as the temples: door A leads into dungeon B, and leaving B the way in comes back out at door A.

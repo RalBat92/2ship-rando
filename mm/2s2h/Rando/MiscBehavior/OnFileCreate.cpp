@@ -180,7 +180,10 @@ void Rando::MiscBehavior::OnFileCreate(s16 fileNum) {
                 } else if (RANDO_SAVE_OPTIONS[RO_LOGIC] == RO_LOGIC_GLITCHLESS) {
                     // Various things can result in failed generation now (confined placement, junked items,
                     // too many traps, etc), so we retry a few times before giving up
-                    const int maxAttempts = 10;
+                    // Mixed or decoupled entrances leave more layouts the fill can't complete, so allow more redraws
+                    const int maxAttempts =
+                        (RANDO_SAVE_OPTIONS[RO_MIX_ENTRANCE_POOLS] || RANDO_SAVE_OPTIONS[RO_DECOUPLE_ENTRANCES]) ? 30
+                                                                                                                 : 10;
                     for (int attempt = 1; attempt <= maxAttempts; attempt++) {
                         std::vector<RandoCheckId> attemptCheckPool = checkPool;
                         std::vector<RandoItemId> attemptItemPool = itemPool;

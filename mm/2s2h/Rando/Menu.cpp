@@ -770,6 +770,21 @@ static void DrawLogicConditionsTab() {
             "Getting through a door still needs what it needs in the vanilla game (the graves open only on their "
             "night with the Captain's Hat).\n\n"
             "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Mix Entrance Pools", Rando::StaticData::Options[RO_MIX_ENTRANCE_POOLS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "The entrance shuffles turned on above (except grottos) are mixed into one pool: a house door can lead "
+            "into a temple, a Termina Field exit into a shop, a path between areas into a spider house, and so on. "
+            "Every place stays reachable.\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Decouple Entrances", Rando::StaticData::Options[RO_DECOUPLE_ENTRANCES].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Going through an entrance and coming back out through it are shuffled separately, so leaving the way "
+            "you came can take you somewhere else entirely. Applies to the entrance shuffles turned on above, "
+            "except grottos (climbing out of a grotto always returns to its hole). Every place stays reachable; "
+            "the Song of Time takes you back to Clock Town.\n\n"
+            "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));
