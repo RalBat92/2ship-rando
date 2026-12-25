@@ -751,6 +751,15 @@ static void DrawLogicConditionsTab() {
             "the way you came returns you to the path you took. Every area stays reachable.\n\n"
             "Riding Epona into an area she can't enter leaves her behind.\n\n"
             "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Temple Entrances", Rando::StaticData::Options[RO_SHUFFLE_DUNGEON_ENTRANCES].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Each temple's entrance leads into a random temple: Woodfall, Snowhead, Great Bay, Stone Tower and "
+            "Inverted Stone Tower. Leaving a temple through its entrance returns you to the door you came in "
+            "through. The Great Bay Temple's door is the turtle ride from Zora Cape.\n\n"
+            "Opening a temple's door still needs what it needs in the vanilla game (its song or form, depending on "
+            "Dungeon Access). Defeating a boss still warps you to that boss's own area.\n\n"
+            "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));

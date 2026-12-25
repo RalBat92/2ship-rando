@@ -144,6 +144,18 @@ static bool AllAreasReachable(const std::vector<size_t>& destination) {
     return std::all_of(reached.begin(), reached.end(), [](bool r) { return r; });
 }
 
+// Temple entrances. `inside` is the temple's entrance and `outside` the area's entrance in front of it. The Great Bay
+// Temple is reached by riding the turtle, a cutscene transition rather than an exit, so it has its own hook below.
+// clang-format off
+static const InteriorDoor sDungeonEntrances[] = {
+    { ENTRANCE(WOODFALL_TEMPLE, 0),             ENTRANCE(WOODFALL, 1),             "Woodfall Temple" },
+    { ENTRANCE(SNOWHEAD_TEMPLE, 0),             ENTRANCE(SNOWHEAD, 1),             "Snowhead Temple" },
+    { ENTRANCE(GREAT_BAY_TEMPLE, 0),            ENTRANCE(ZORA_CAPE, 7),            "Great Bay Temple" },
+    { ENTRANCE(STONE_TOWER_TEMPLE, 0),          ENTRANCE(STONE_TOWER, 2),          "Stone Tower Temple" },
+    { ENTRANCE(STONE_TOWER_TEMPLE_INVERTED, 0), ENTRANCE(STONE_TOWER_INVERTED, 1), "Inverted Stone Tower Temple" },
+};
+// clang-format on
+
 // Grotto holes. Most grottos share one room (GROTTOS 4, or GROTTOS 10 for the cow grottos) and are told apart by the
 // hole's respawn data, so the logic gives each of them its own unused GROTTOS entrance (see Logic.cpp). Climbing out
 // of any grotto returns the player to the hole they jumped into, so shuffling only the way in keeps them coupled.
@@ -186,7 +198,9 @@ static const Grotto sGrottos[] = {
 };
 // clang-format on
 
-static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits)) * 2 +
+static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits) +
+               ARRAY_COUNT(sDungeonEntrances)) *
+                          2 +
                       ARRAY_COUNT(sGrottos) <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
@@ -220,6 +234,11 @@ static const char* DoorName(s32 entrance) {
     for (const InteriorDoor& exit : sFieldExits) {
         if (exit.inside == entrance || exit.outside == entrance) {
             return exit.name;
+        }
+    }
+    for (const InteriorDoor& temple : sDungeonEntrances) {
+        if (temple.inside == entrance || temple.outside == entrance) {
+            return temple.name;
         }
     }
     for (const AreaExit& exit : sAreaExits) {
@@ -294,6 +313,18 @@ void Shuffle() {
             const AreaExit& area = sAreaExits[destination[a]];
             AddOverride(exit.inside, area.inside);
             AddOverride(area.outside, exit.outside);
+        }
+    }
+
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_DUNGEON_ENTRANCES]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sDungeonEntrances));
+
+        // Temple door A leads into temple B, and leaving B through its entrance comes back out at door A.
+        for (size_t a = 0; a < destination.size(); a++) {
+            const InteriorDoor& door = sDungeonEntrances[a];
+            const InteriorDoor& temple = sDungeonEntrances[destination[a]];
+            AddOverride(door.inside, temple.inside);
+            AddOverride(temple.outside, door.outside);
         }
     }
 
@@ -386,8 +417,18 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             areaIn = exit.inside == from ? &exit : areaIn;
             areaOut = exit.outside == from ? &exit : areaOut;
         }
+        const InteriorDoor* templeIn = nullptr;
+        const InteriorDoor* templeOut = nullptr;
+        for (const InteriorDoor& temple : sDungeonEntrances) {
+            templeIn = temple.inside == from ? &temple : templeIn;
+            templeOut = temple.outside == from ? &temple : templeOut;
+        }
         std::string label;
-        if (areaIn != nullptr) {
+        if (templeIn != nullptr) {
+            label = std::string(templeIn->name) + " entrance -> " + DoorName(to);
+        } else if (templeOut != nullptr) {
+            label = std::string("Leaving ") + templeOut->name + " -> outside " + DoorName(to);
+        } else if (areaIn != nullptr) {
             label = std::string(areaIn->parent >= 0 ? sAreaExits[areaIn->parent].name : "Termina Field side") +
                     " path to " + areaIn->name + " -> " + DoorName(to);
         } else if (areaOut != nullptr) {
@@ -436,6 +477,19 @@ void OnFileLoad() {
             if (player != nullptr && (player->stateFlags1 & PLAYER_STATE1_800000) &&
                 !Horse_IsValidSpawn(Entrance_GetSceneIdAbsolute(override))) {
                 D_801BDAA0 = true;
+            }
+        }
+    });
+
+    // The turtle carries the player from Zora Cape into the Great Bay Temple with a cutscene transition (or a skip of
+    // it) instead of an exit, so catch that transition as it starts.
+    COND_VB_SHOULD(VB_SETUP_TRANSITION, IS_RANDO && Save().entranceOverrideCount > 0, {
+        if (gPlayState != nullptr && gPlayState->sceneId == SCENE_31MISAKI &&
+            gPlayState->nextEntrance == ENTRANCE(GREAT_BAY_TEMPLE, 0)) {
+            s32 override = GetOverride(gPlayState->nextEntrance);
+            if (override != gPlayState->nextEntrance) {
+                SPDLOG_INFO("[EntranceShuffle] Turtle 0x{:04X} -> 0x{:04X}", gPlayState->nextEntrance, override);
+                gPlayState->nextEntrance = override;
             }
         }
     });
