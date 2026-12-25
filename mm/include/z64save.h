@@ -379,7 +379,7 @@ typedef struct RandoSaveCheck {
     u16 price; // Only applicable for shops/merchants
 } RandoSaveCheck;
 
-#define RANDO_ENTRANCE_OVERRIDES_MAX 128
+#define RANDO_ENTRANCE_OVERRIDES_MAX 224 // entranceOverrideCount is a u8
 
 typedef struct RandoSaveInfo {
     u16 randoInf[(RANDO_INF_MAX + 15) / 16];
