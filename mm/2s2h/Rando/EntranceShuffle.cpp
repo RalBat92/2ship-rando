@@ -156,6 +156,21 @@ static const InteriorDoor sDungeonEntrances[] = {
 };
 // clang-format on
 
+// Minor dungeon entrances, same layout as the temples. The graves into Beneath the Graveyard are holes, but leaving
+// the dungeon climbs back out through a regular exit, so they pair up like doors.
+// clang-format off
+static const InteriorDoor sMinorDungeonEntrances[] = {
+    { ENTRANCE(SWAMP_SPIDER_HOUSE, 0),        ENTRANCE(SOUTHERN_SWAMP_POISONED, 8), "Swamp Spider House" },
+    { ENTRANCE(OCEANSIDE_SPIDER_HOUSE, 0),    ENTRANCE(GREAT_BAY_COAST, 8),         "Oceanside Spider House" },
+    { ENTRANCE(PIRATES_FORTRESS_EXTERIOR, 0), ENTRANCE(GREAT_BAY_COAST, 5),         "Pirates' Fortress" },
+    { ENTRANCE(BENEATH_THE_WELL, 0),          ENTRANCE(IKANA_CANYON, 5),            "Beneath the Well" },
+    { ENTRANCE(IKANA_CASTLE, 1),              ENTRANCE(IKANA_CANYON, 8),            "Ancient Castle of Ikana" },
+    { ENTRANCE(SECRET_SHRINE, 0),             ENTRANCE(IKANA_CANYON, 12),           "Secret Shrine" },
+    { ENTRANCE(BENEATH_THE_GRAVERYARD, 1),    ENTRANCE(IKANA_GRAVEYARD, 3),         "Beneath the Graveyard (Night 1 Grave)" },
+    { ENTRANCE(BENEATH_THE_GRAVERYARD, 0),    ENTRANCE(IKANA_GRAVEYARD, 2),         "Beneath the Graveyard (Night 2 Grave)" },
+};
+// clang-format on
+
 // Grotto holes. Most grottos share one room (GROTTOS 4, or GROTTOS 10 for the cow grottos) and are told apart by the
 // hole's respawn data, so the logic gives each of them its own unused GROTTOS entrance (see Logic.cpp). Climbing out
 // of any grotto returns the player to the hole they jumped into, so shuffling only the way in keeps them coupled.
@@ -199,7 +214,7 @@ static const Grotto sGrottos[] = {
 // clang-format on
 
 static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits) +
-               ARRAY_COUNT(sDungeonEntrances)) *
+               ARRAY_COUNT(sDungeonEntrances) + ARRAY_COUNT(sMinorDungeonEntrances)) *
                           2 +
                       ARRAY_COUNT(sGrottos) <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
@@ -239,6 +254,11 @@ static const char* DoorName(s32 entrance) {
     for (const InteriorDoor& temple : sDungeonEntrances) {
         if (temple.inside == entrance || temple.outside == entrance) {
             return temple.name;
+        }
+    }
+    for (const InteriorDoor& dungeon : sMinorDungeonEntrances) {
+        if (dungeon.inside == entrance || dungeon.outside == entrance) {
+            return dungeon.name;
         }
     }
     for (const AreaExit& exit : sAreaExits) {
@@ -325,6 +345,18 @@ void Shuffle() {
             const InteriorDoor& temple = sDungeonEntrances[destination[a]];
             AddOverride(door.inside, temple.inside);
             AddOverride(temple.outside, door.outside);
+        }
+    }
+
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sMinorDungeonEntrances));
+
+        // Same as the temples: door A leads into dungeon B, and leaving B the way in comes back out at door A.
+        for (size_t a = 0; a < destination.size(); a++) {
+            const InteriorDoor& door = sMinorDungeonEntrances[a];
+            const InteriorDoor& dungeon = sMinorDungeonEntrances[destination[a]];
+            AddOverride(door.inside, dungeon.inside);
+            AddOverride(dungeon.outside, door.outside);
         }
     }
 
@@ -422,6 +454,10 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
         for (const InteriorDoor& temple : sDungeonEntrances) {
             templeIn = temple.inside == from ? &temple : templeIn;
             templeOut = temple.outside == from ? &temple : templeOut;
+        }
+        for (const InteriorDoor& dungeon : sMinorDungeonEntrances) {
+            templeIn = dungeon.inside == from ? &dungeon : templeIn;
+            templeOut = dungeon.outside == from ? &dungeon : templeOut;
         }
         std::string label;
         if (templeIn != nullptr) {

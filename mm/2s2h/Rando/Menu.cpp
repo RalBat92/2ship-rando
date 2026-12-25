@@ -760,6 +760,16 @@ static void DrawLogicConditionsTab() {
             "Opening a temple's door still needs what it needs in the vanilla game (its song or form, depending on "
             "Dungeon Access). Defeating a boss still warps you to that boss's own area.\n\n"
             "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Minor Dungeon Entrances", Rando::StaticData::Options[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "The entrances of the smaller dungeons lead into a random one of them: Swamp Spider House, Oceanside "
+            "Spider House, Pirates' Fortress, Beneath the Well, Ancient Castle of Ikana, Secret Shrine and both "
+            "graves into Beneath the Graveyard. Leaving through the entrance returns you to the door you came in "
+            "through.\n\n"
+            "Getting through a door still needs what it needs in the vanilla game (the graves open only on their "
+            "night with the Captain's Hat).\n\n"
+            "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));
