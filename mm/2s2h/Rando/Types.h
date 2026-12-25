@@ -3345,6 +3345,7 @@ typedef enum {
     // Appended after the sorted list so saved option indices don't move.
     RO_SHUFFLE_INTERIOR_ENTRANCES,
     RO_SHUFFLE_GROTTOS,
+    RO_SHUFFLE_FIELD_EXITS,
     RO_MAX,
 } RandoOptionId;
 

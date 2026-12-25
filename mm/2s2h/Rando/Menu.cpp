@@ -734,6 +734,14 @@ static void DrawLogicConditionsTab() {
             "Shrine included.\n\n"
             "Not shuffled: the Deku Palace bean grotto and the Goron Village lens cave, which are regular exits.\n\n"
             "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Termina Field Exits", Rando::StaticData::Options[RO_SHUFFLE_FIELD_EXITS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Termina Field's exits lead to a random one of the areas around it: the four Clock Town gates, the Road "
+            "to Southern Swamp, Great Bay Coast, the Path to Mountain Village, the Road to Ikana and Milk Road. "
+            "Heading back to Termina Field from an area puts you at the exit that led there.\n\n"
+            "Riding Epona into an area she can't enter leaves her behind.\n\n"
+            "Ignored with Vanilla logic."));
     ImGui::EndChild();
     ImGui::SameLine();
     ImGui::BeginChild("randoLogicColumn2", ImVec2(columnWidth, 0));

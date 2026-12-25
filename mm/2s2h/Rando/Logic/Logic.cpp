@@ -242,7 +242,10 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
         // Set global time for check evaluation
         gCurrentRegionTime = currentTime;
 
-        s32 destination = Rando::EntranceShuffle::GetOverride(exitId);
+        // Grottos are left through the respawn point, which no shuffled exit changes, so their exits stay vanilla
+        // even when their usual destination (such as TERMINA_FIELD 0) is a shuffled entrance.
+        bool leavingGrotto = (regionExit.returnEntrance >> 9) == (ENTRANCE(GROTTOS, 0) >> 9);
+        s32 destination = leavingGrotto ? exitId : Rando::EntranceShuffle::GetOverride(exitId);
         RandoRegionId connectedRegionId = GetRegionIdFromEntrance(destination);
         bool grottoHole = Rando::EntranceShuffle::IsShuffledGrotto(exitId);
         if (Rando::EntranceShuffle::IsShuffledGrotto(regionExit.returnEntrance)) {

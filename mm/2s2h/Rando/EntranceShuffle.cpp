@@ -9,6 +9,7 @@
 extern "C" {
 #include "variables.h"
 #include "z64scene.h"
+#include "z64horse.h"
 }
 
 namespace Rando {
@@ -68,6 +69,22 @@ static const InteriorDoor sInteriorDoors[] = {
 };
 // clang-format on
 
+// Termina Field's exits to the areas around it. Termina Field stays the hub, so every area stays reachable; only which
+// area each exit leads to changes. `inside` is the area's entrance, `outside` the matching Termina Field entrance.
+// clang-format off
+static const InteriorDoor sFieldExits[] = {
+    { ENTRANCE(WEST_CLOCK_TOWN, 0),          ENTRANCE(TERMINA_FIELD, 0), "West Clock Town" },
+    { ENTRANCE(SOUTH_CLOCK_TOWN, 1),         ENTRANCE(TERMINA_FIELD, 6), "South Clock Town" },
+    { ENTRANCE(EAST_CLOCK_TOWN, 0),          ENTRANCE(TERMINA_FIELD, 7), "East Clock Town" },
+    { ENTRANCE(NORTH_CLOCK_TOWN, 0),         ENTRANCE(TERMINA_FIELD, 8), "North Clock Town" },
+    { ENTRANCE(ROAD_TO_SOUTHERN_SWAMP, 0),   ENTRANCE(TERMINA_FIELD, 1), "Road to Southern Swamp" },
+    { ENTRANCE(GREAT_BAY_COAST, 0),          ENTRANCE(TERMINA_FIELD, 2), "Great Bay Coast" },
+    { ENTRANCE(PATH_TO_MOUNTAIN_VILLAGE, 0), ENTRANCE(TERMINA_FIELD, 3), "Path to Mountain Village" },
+    { ENTRANCE(ROAD_TO_IKANA, 0),            ENTRANCE(TERMINA_FIELD, 4), "Road to Ikana" },
+    { ENTRANCE(MILK_ROAD, 0),                ENTRANCE(TERMINA_FIELD, 5), "Milk Road" },
+};
+// clang-format on
+
 // Grotto holes. Most grottos share one room (GROTTOS 4, or GROTTOS 10 for the cow grottos) and are told apart by the
 // hole's respawn data, so the logic gives each of them its own unused GROTTOS entrance (see Logic.cpp). Climbing out
 // of any grotto returns the player to the hole they jumped into, so shuffling only the way in keeps them coupled.
@@ -110,7 +127,8 @@ static const Grotto sGrottos[] = {
 };
 // clang-format on
 
-static_assert(ARRAY_COUNT(sInteriorDoors) * 2 + ARRAY_COUNT(sGrottos) <= RANDO_ENTRANCE_OVERRIDES_MAX,
+static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits)) * 2 + ARRAY_COUNT(sGrottos) <=
+                  RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
 
 static RandoSaveInfo& Save() {
@@ -137,6 +155,11 @@ static const char* DoorName(s32 entrance) {
     for (const InteriorDoor& door : sInteriorDoors) {
         if (door.inside == entrance || door.outside == entrance) {
             return door.name;
+        }
+    }
+    for (const InteriorDoor& exit : sFieldExits) {
+        if (exit.inside == entrance || exit.outside == entrance) {
+            return exit.name;
         }
     }
     if (const Grotto* grotto = FindGrotto(entrance)) {
@@ -167,6 +190,18 @@ void Shuffle() {
             const InteriorDoor& interior = sInteriorDoors[destination[a]];
             AddOverride(door.inside, interior.inside);
             AddOverride(interior.outside, door.outside);
+        }
+    }
+
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_FIELD_EXITS]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sFieldExits));
+
+        // Termina Field exit A leads into area B, and leaving B toward Termina Field comes back out at exit A.
+        for (size_t a = 0; a < destination.size(); a++) {
+            const InteriorDoor& exit = sFieldExits[a];
+            const InteriorDoor& area = sFieldExits[destination[a]];
+            AddOverride(exit.inside, area.inside);
+            AddOverride(area.outside, exit.outside);
         }
     }
 
@@ -245,11 +280,20 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
         s32 from = save.entranceOverrides[i][0];
         s32 to = save.entranceOverrides[i][1];
         bool goingIn = false;
+        bool fieldExit = false;
         for (const InteriorDoor& door : sInteriorDoors) {
             goingIn |= door.inside == from;
         }
+        for (const InteriorDoor& exit : sFieldExits) {
+            fieldExit |= exit.inside == from || exit.outside == from;
+            goingIn |= exit.inside == from;
+        }
         std::string label;
-        if (FindGrotto(from) != nullptr) {
+        if (fieldExit) {
+            label = goingIn
+                        ? std::string("Termina Field exit to ") + DoorName(from) + " -> " + DoorName(to)
+                        : std::string("Leaving ") + DoorName(from) + " toward Termina Field -> exit to " + DoorName(to);
+        } else if (FindGrotto(from) != nullptr) {
             label = std::string(DoorName(from)) + " hole -> " + DoorName(to);
         } else if (goingIn) {
             label = std::string(DoorName(from)) + " door -> " + DoorName(to);
@@ -283,6 +327,13 @@ void OnFileLoad() {
         if (override != *nextEntrance) {
             SPDLOG_INFO("[EntranceShuffle] 0x{:04X} -> 0x{:04X}", *nextEntrance, override);
             *nextEntrance = override;
+            // Epona can now be ridden into an exit that leads somewhere she can't go. Leave her behind instead of
+            // spawning her there.
+            Player* player = GET_PLAYER(gPlayState);
+            if (player != nullptr && (player->stateFlags1 & PLAYER_STATE1_800000) &&
+                !Horse_IsValidSpawn(Entrance_GetSceneIdAbsolute(override))) {
+                D_801BDAA0 = true;
+            }
         }
     });
 
