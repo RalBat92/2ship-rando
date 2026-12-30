@@ -2261,6 +2261,17 @@ typedef enum {
     // ```
     // #### `args`
     // - `*u16` (play->nextEntrance, an owl statue entrance)
+    // #### `args`
+    // ```c
+    // s32* entrance (gSaveContext.save.entrance)
+    // ```
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // Play_Init, before the scene to load is read from the save. Lets the randomizer change where a cycle starts.
+    VB_PLAY_INIT_ENTRANCE,
+
     VB_SET_OWL_WARP_ENTRANCE,
 
     // #### `result`

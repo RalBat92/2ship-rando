@@ -2256,6 +2256,9 @@ void Play_Init(GameState* thisx) {
     gPlayState = this;
     // #endregion
 
+    // 2S2H [Rando] Starting location shuffle
+    GameInteractor_Should(VB_PLAY_INIT_ENTRANCE, true, &gSaveContext.save.entrance);
+
     if ((gSaveContext.nextCutsceneIndex == 0xFFEF) || (gSaveContext.nextCutsceneIndex == 0xFFF0)) {
         scene = ((void)0, gSaveContext.save.entrance) >> 9;
 

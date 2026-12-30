@@ -233,7 +233,6 @@ static const InteriorDoor sSpecialInteriors[] = {
     { ENTRANCE(GORMAN_TRACK, 0),       ENTRANCE(MILK_ROAD, 3),                     "Gorman Track" },
     { ENTRANCE(GORMAN_TRACK, 3),       ENTRANCE(MILK_ROAD, 2),                     "Gorman Track (Back)" },
     { ENTRANCE(GORON_RACETRACK, 0),    ENTRANCE(PATH_TO_GORON_VILLAGE_WINTER, 2),  "Goron Racetrack" },
-    { ENTRANCE(SAKONS_HIDEOUT, 0),     ENTRANCE(IKANA_CANYON, 6),                  "Sakon's Hideout" },
 };
 // clang-format on
 
@@ -297,7 +296,7 @@ static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_CO
                ARRAY_COUNT(sDungeonEntrances) + ARRAY_COUNT(sMinorDungeonEntrances) + ARRAY_COUNT(sSpecialInteriors) +
                ARRAY_COUNT(sClockTownConnections) + ARRAY_COUNT(sCastleInnerDoors)) *
                           2 +
-                      ARRAY_COUNT(sGrottos) + ARRAY_COUNT(sBossRooms) + ARRAY_COUNT(sOwlStatues) <=
+                      ARRAY_COUNT(sGrottos) + ARRAY_COUNT(sBossRooms) + ARRAY_COUNT(sOwlStatues) + 1 <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
 
@@ -412,6 +411,9 @@ struct EntranceGraph {
     std::map<s32, std::vector<RandoRegionId>> sources; // Regions with an exit leading to an entrance
 };
 
+// Where cycles start in this seed (SOUTH_CLOCK_TOWN 0 unless the starting location is shuffled).
+static s32 sGraphStart = ENTRANCE(SOUTH_CLOCK_TOWN, 0);
+
 static bool IsGrottoEntrance(s32 entrance) {
     return (entrance >> 9) == (ENTRANCE(GROTTOS, 0) >> 9);
 }
@@ -449,7 +451,9 @@ static std::set<RandoRegionId> ReachableRegions(const std::map<s32, s32>& assign
                 continue;
             }
             s32 destination = toEntrance;
-            if (shuffled.count(toEntrance)) {
+            if (regionId == RR_MAX && toEntrance == ENTRANCE(SOUTH_CLOCK_TOWN, 0)) {
+                destination = sGraphStart;
+            } else if (shuffled.count(toEntrance)) {
                 auto it = assigned.find(toEntrance);
                 if (it == assigned.end()) {
                     continue;
@@ -485,6 +489,23 @@ static bool IsExitOfScene(s32 entrance, s16 sceneId) {
     return false;
 }
 
+// With Mix Entrance Pools, the groups ticked below it share one pool; the others stay on their own.
+static bool MixesCategory(bool mixed, int category) {
+    if (!mixed) {
+        return false;
+    }
+    switch (category) {
+        case 1: // interiors
+            return RANDO_SAVE_OPTIONS[RO_MIX_INTERIORS];
+        case 2: // Termina Field exits
+        case 3: // area connections
+        case 6: // Clock Town paths
+            return RANDO_SAVE_OPTIONS[RO_MIX_OVERWORLD];
+        default: // temples, minor dungeons, Ikana Castle inner doors
+            return RANDO_SAVE_OPTIONS[RO_MIX_DUNGEONS];
+    }
+}
+
 static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed, bool decoupled,
                              std::map<s32, s32>& assigned) {
     const EntranceGraph& graph = GetEntranceGraph();
@@ -493,7 +514,7 @@ static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed,
     std::set<s32> shuffled;
     std::map<int, std::vector<s32>> targets;
     for (const EntrancePair& pair : pairs) {
-        int key = (mixed ? 0 : pair.category) * 2;
+        int key = (MixesCategory(mixed, pair.category) ? 0 : pair.category) * 2;
         pool[pair.inside] = key;
         pool[pair.outside] = key + 1;
         partner[pair.inside] = pair.outside;
@@ -588,7 +609,10 @@ static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed,
     // Everything reachable in the vanilla layout has to stay reachable.
     static std::set<RandoRegionId> vanilla;
     if (vanilla.empty()) {
+        s32 start = sGraphStart;
+        sGraphStart = ENTRANCE(SOUTH_CLOCK_TOWN, 0);
         vanilla = ReachableRegions({}, {});
+        sGraphStart = start;
     }
     std::set<RandoRegionId> reached = ReachableRegions(assigned, shuffled);
     return std::includes(reached.begin(), reached.end(), vanilla.begin(), vanilla.end());
@@ -661,6 +685,14 @@ void Shuffle() {
 
     // Every door-like entrance goes through the connected shuffle (pools kept apart unless mixed). The separate
     // shuffles below are only a fallback if it can't build a layout; grottos and boss rooms are always separate.
+    // Starting location: one of the owl statues. Stored as an override of SOUTH_CLOCK_TOWN 0, which is only applied
+    // when a cycle starts (see VB_PLAY_INIT_ENTRANCE), so the Clock Tower door keeps leading to South Clock Town.
+    sGraphStart = ENTRANCE(SOUTH_CLOCK_TOWN, 0);
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_SPAWN]) {
+        sGraphStart = sOwlStatues[Ship_Random(0, ARRAY_COUNT(sOwlStatues))].entrance;
+        AddOverride(ENTRANCE(SOUTH_CLOCK_TOWN, 0), sGraphStart);
+    }
+
     bool separatePools = !ShuffleDoorEntrances();
 
     if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
@@ -874,7 +906,9 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             templeOut = dungeon.outside == from ? &dungeon : templeOut;
         }
         std::string label;
-        if (owlWarp) {
+        if (from == ENTRANCE(SOUTH_CLOCK_TOWN, 0)) {
+            label = std::string("Starting location -> ") + DoorName(to);
+        } else if (owlWarp) {
             label = std::string("Song of Soaring to ") + DoorName(from) + " -> " + DoorName(to);
         } else if (bossRoom) {
             label = std::string("Way down to ") + DoorName(from) + " -> " + DoorName(to);
@@ -924,12 +958,18 @@ void ReadFromSpoiler(const nlohmann::json& spoiler) {
 // The entrance the exit hooks below already redirected for the transition that's about to start (-1: none), so the
 // transition catch-all doesn't redirect it a second time.
 static s32 sRedirectedEntrance = -1;
+// Scene of the last loaded area (-1 right after loading a file), to tell walking out of the Clock Tower from a new
+// cycle.
+static s32 sLastSceneId = -1;
 
 void OnFileLoad() {
     COND_VB_SHOULD(VB_SET_NEXT_ENTRANCE, IS_RANDO && Save().entranceOverrideCount > 0, {
         u16* nextEntrance = va_arg(args, u16*);
         // Grotto holes have their own hook below; their logic entrances reuse real GROTTOS entrance values.
-        s32 override = FindGrotto(*nextEntrance) != nullptr ? *nextEntrance : GetOverride(*nextEntrance);
+        // Grotto holes have their own hook; SOUTH_CLOCK_TOWN 0 is only moved for the start of a cycle.
+        s32 override = (FindGrotto(*nextEntrance) != nullptr || *nextEntrance == ENTRANCE(SOUTH_CLOCK_TOWN, 0))
+                           ? *nextEntrance
+                           : GetOverride(*nextEntrance);
         sRedirectedEntrance = override;
         if (override != *nextEntrance) {
             SPDLOG_INFO("[EntranceShuffle] 0x{:04X} -> 0x{:04X}", *nextEntrance, override);
@@ -951,7 +991,8 @@ void OnFileLoad() {
     COND_VB_SHOULD(VB_SETUP_TRANSITION, IS_RANDO && Save().entranceOverrideCount > 0, {
         if (gPlayState != nullptr) {
             s32 next = gPlayState->nextEntrance;
-            if (next != sRedirectedEntrance && !IsGrottoEntrance(next) && IsExitOfScene(next, gPlayState->sceneId)) {
+            if (next != sRedirectedEntrance && !IsGrottoEntrance(next) && next != ENTRANCE(SOUTH_CLOCK_TOWN, 0) &&
+                IsExitOfScene(next, gPlayState->sceneId)) {
                 s32 override = GetOverride(next);
                 if (override != next) {
                     SPDLOG_INFO("[EntranceShuffle] Scripted exit 0x{:04X} -> 0x{:04X}", next, override);
@@ -960,6 +1001,22 @@ void OnFileLoad() {
             }
         }
         sRedirectedEntrance = -1;
+    });
+
+    // Starting location: a cycle starts with the save's entrance set to SOUTH_CLOCK_TOWN 0 (new file, Song of Time,
+    // moon crash, loading a save made away from an owl). Walking out of the Clock Tower uses the same entrance, so
+    // that one (coming from the Clock Tower interior) is left alone.
+    sLastSceneId = -1;
+    COND_HOOK(OnSceneInit, IS_RANDO, [](s8 sceneId, s8 spawnNum) { sLastSceneId = sceneId; });
+    COND_VB_SHOULD(VB_PLAY_INIT_ENTRANCE, IS_RANDO && RANDO_SAVE_OPTIONS[RO_SHUFFLE_SPAWN], {
+        s32* entrance = va_arg(args, s32*);
+        if (*entrance == ENTRANCE(SOUTH_CLOCK_TOWN, 0) && sLastSceneId != SCENE_INSIDETOWER) {
+            s32 start = GetOverride(*entrance);
+            if (start != *entrance) {
+                SPDLOG_INFO("[EntranceShuffle] Cycle starts at {}", DoorName(start));
+                *entrance = start;
+            }
+        }
     });
 
     // Song of Soaring: the warp cutscene, the skipped cutscene and the pause-menu owl warp all go through here.

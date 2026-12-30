@@ -245,7 +245,12 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
         // Grottos are left through the respawn point, which no shuffled exit changes, so their exits stay vanilla
         // even when their usual destination (such as TERMINA_FIELD 0) is a shuffled entrance.
         bool leavingGrotto = (regionExit.returnEntrance >> 9) == (ENTRANCE(GROTTOS, 0) >> 9);
-        s32 destination = leavingGrotto ? exitId : Rando::EntranceShuffle::GetOverride(exitId);
+        // The start-of-cycle entrance (SOUTH_CLOCK_TOWN 0) is only moved for the start of a cycle (the save warp from
+        // RR_MAX); the Clock Tower door still leads to South Clock Town.
+        bool startEntrance = exitId == ENTRANCE(SOUTH_CLOCK_TOWN, 0);
+        s32 destination = (leavingGrotto || (startEntrance && currentRegion != RR_MAX))
+                              ? exitId
+                              : Rando::EntranceShuffle::GetOverride(exitId);
         RandoRegionId connectedRegionId = GetRegionIdFromEntrance(destination);
         bool grottoHole = Rando::EntranceShuffle::IsShuffledGrotto(exitId);
         if (Rando::EntranceShuffle::IsShuffledGrotto(regionExit.returnEntrance)) {
@@ -256,7 +261,7 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
         // warp only needs the owl you pick, not the one you land at.
         bool owlWarp = Rando::EntranceShuffle::IsOwlWarpEntrance(exitId);
         if (regionExit.condition() &&
-            (destination == exitId || grottoHole || owlWarp || CanUseVanillaExitTo(destination))) {
+            (destination == exitId || grottoHole || owlWarp || startEntrance || CanUseVanillaExitTo(destination))) {
             auto& targetRegion = Regions[connectedRegionId];
             RegionTimeState incomingState = { .timeSlices = currentTime,
                                               .canStayOverTime = targetRegion.canStayOverTime };

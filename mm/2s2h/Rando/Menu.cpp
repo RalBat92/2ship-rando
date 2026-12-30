@@ -725,7 +725,7 @@ static void DrawLogicConditionsTab() {
             "Chamber, the Astral Observatory, Pinnacle Rock, the race tracks, Sakon's Hideout and similar places lead "
             "to a random one "
             "of them. Leaving puts you back outside the door you came in through. Every place stays reachable.\n\n"
-            "Not shuffled: grottos (see below), dungeons, the Clock Tower and the Moon.\n\n"
+            "Not shuffled: grottos (see below), dungeons, the Clock Tower, Sakon's Hideout and the Moon.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
         "Shuffle Grottos", Rando::StaticData::Options[RO_SHUFFLE_GROTTOS].cvar,
@@ -791,12 +791,33 @@ static void DrawLogicConditionsTab() {
             "have activated, and saving at a statue and loading the save puts you back at that statue.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
+        "Shuffle Starting Location", Rando::StaticData::Options[RO_SHUFFLE_SPAWN].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Each cycle (a new file, the Song of Time, the moon falling) starts at a random owl statue instead of in "
+            "front of the Clock Tower. The statue doesn't count as activated. The Clock Tower door still leads to "
+            "South Clock Town.\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
         "Mix Entrance Pools", Rando::StaticData::Options[RO_MIX_ENTRANCE_POOLS].cvar,
         UIWidgets::CheckboxOptions().Tooltip(
             "The entrance shuffles turned on above (except grottos) are mixed into one pool: a house door can lead "
             "into a temple, a Termina Field exit into a shop, a path between areas into a spider house, and so on. "
             "Every place stays reachable.\n\n"
             "Ignored with Vanilla logic."));
+    if (CVarGetInteger(Rando::StaticData::Options[RO_MIX_ENTRANCE_POOLS].cvar, RO_GENERIC_OFF)) {
+        ImGui::Indent();
+        UIWidgets::CVarCheckbox(
+            "Mix Interiors", Rando::StaticData::Options[RO_MIX_INTERIORS].cvar,
+            UIWidgets::CheckboxOptions().DefaultValue(true).Tooltip(
+                "Interiors, including the special rooms (Milk Bar, Zora Hall, race tracks...), join the mixed pool."));
+        UIWidgets::CVarCheckbox("Mix Overworld", Rando::StaticData::Options[RO_MIX_OVERWORLD].cvar,
+                                UIWidgets::CheckboxOptions().DefaultValue(true).Tooltip(
+                                    "Termina Field exits, area connections and Clock Town paths join the mixed pool."));
+        UIWidgets::CVarCheckbox("Mix Dungeons", Rando::StaticData::Options[RO_MIX_DUNGEONS].cvar,
+                                UIWidgets::CheckboxOptions().DefaultValue(true).Tooltip(
+                                    "Temples, minor dungeons and Ikana Castle's inner doors join the mixed pool."));
+        ImGui::Unindent();
+    }
     UIWidgets::CVarCheckbox(
         "Decouple Entrances", Rando::StaticData::Options[RO_DECOUPLE_ENTRANCES].cvar,
         UIWidgets::CheckboxOptions().Tooltip(
