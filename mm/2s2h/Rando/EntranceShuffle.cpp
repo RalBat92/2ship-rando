@@ -26,10 +26,8 @@ struct InteriorDoor {
     const char* name;
 };
 
-// Single-door interiors whose exits take the player back out the same door. Left out for now: grottos (they return
-// through a saved respawn point), the Milk Bar (the bouncer's kick-out isn't redirected), the Clock Tower interior,
-// and interiors with scripted entries or exits (Sakon's Hideout, Deku King's Chamber, spider houses, shrines,
-// Pirates' Fortress, Astral Observatory, the Curiosity Shop back room).
+// Single-door interiors whose exits take the player back out the same door. More interiors (some with two doors) are in
+// sSpecialInteriors below. Grottos return through a saved respawn point and have their own table.
 // clang-format off
 static const InteriorDoor sInteriorDoors[] = {
     { ENTRANCE(BOMB_SHOP, 0),               ENTRANCE(WEST_CLOCK_TOWN, 6),          "Bomb Shop" },
@@ -116,6 +114,7 @@ static const AreaExit sAreaExits[] = {
     /* 11 */ { ENTRANCE(IKANA_CANYON, 0),                 ENTRANCE(ROAD_TO_IKANA, 1),                -1, "Ikana Canyon" },
     /* 12 */ { ENTRANCE(IKANA_GRAVEYARD, 0),              ENTRANCE(ROAD_TO_IKANA, 2),                -1, "Ikana Graveyard" },
     /* 13 */ { ENTRANCE(STONE_TOWER, 0),                  ENTRANCE(IKANA_CANYON, 3),                 11, "Stone Tower" },
+    { ENTRANCE(DEKU_PALACE, 5), ENTRANCE(SOUTHERN_SWAMP_POISONED, 4), 0, "Deku Palace (Back Path)" },
 };
 // clang-format on
 
@@ -234,6 +233,7 @@ static const InteriorDoor sSpecialInteriors[] = {
     { ENTRANCE(GORMAN_TRACK, 0),       ENTRANCE(MILK_ROAD, 3),                     "Gorman Track" },
     { ENTRANCE(GORMAN_TRACK, 3),       ENTRANCE(MILK_ROAD, 2),                     "Gorman Track (Back)" },
     { ENTRANCE(GORON_RACETRACK, 0),    ENTRANCE(PATH_TO_GORON_VILLAGE_WINTER, 2),  "Goron Racetrack" },
+    { ENTRANCE(SAKONS_HIDEOUT, 0),     ENTRANCE(IKANA_CANYON, 6),                  "Sakon's Hideout" },
 };
 // clang-format on
 
@@ -264,11 +264,40 @@ static const BossRoom sBossRooms[] = {
     { ENTRANCE(TWINMOLDS_LAIR, 0), "Twinmold's Lair" },
 };
 
+// Inner doors of Ikana Castle (from Beneath the Well, and Igos du Ikana's throne room), shuffled with the minor
+// dungeons option. `inside` leads deeper. The Pirates' Fortress rooms stay vanilla: they're so interlinked that a
+// shuffled layout almost always cuts part of the fortress off.
+// clang-format off
+static const InteriorDoor sCastleInnerDoors[] = {
+    { ENTRANCE(IKANA_CASTLE, 0),        ENTRANCE(BENEATH_THE_WELL, 1), "Ancient Castle of Ikana (from Beneath the Well)" },
+    { ENTRANCE(IGOS_DU_IKANAS_LAIR, 0), ENTRANCE(IKANA_CASTLE, 6),     "Igos du Ikana's Lair" },
+};
+// clang-format on
+
+// Song of Soaring destinations. Saving at an owl statue and loading still puts you at the statue you saved at.
+struct OwlStatue {
+    s32 entrance;
+    const char* name;
+};
+
+static const OwlStatue sOwlStatues[] = {
+    { ENTRANCE(GREAT_BAY_COAST, 11), "Great Bay Coast Owl" },
+    { ENTRANCE(ZORA_CAPE, 6), "Zora Cape Owl" },
+    { ENTRANCE(SNOWHEAD, 3), "Snowhead Owl" },
+    { ENTRANCE(MOUNTAIN_VILLAGE_WINTER, 8), "Mountain Village Owl" },
+    { ENTRANCE(SOUTH_CLOCK_TOWN, 9), "Clock Town Owl" },
+    { ENTRANCE(MILK_ROAD, 4), "Milk Road Owl" },
+    { ENTRANCE(WOODFALL, 4), "Woodfall Owl" },
+    { ENTRANCE(SOUTHERN_SWAMP_POISONED, 10), "Southern Swamp Owl" },
+    { ENTRANCE(IKANA_CANYON, 4), "Ikana Canyon Owl" },
+    { ENTRANCE(STONE_TOWER, 3), "Stone Tower Owl" },
+};
+
 static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits) +
                ARRAY_COUNT(sDungeonEntrances) + ARRAY_COUNT(sMinorDungeonEntrances) + ARRAY_COUNT(sSpecialInteriors) +
-               ARRAY_COUNT(sClockTownConnections)) *
+               ARRAY_COUNT(sClockTownConnections) + ARRAY_COUNT(sCastleInnerDoors)) *
                           2 +
-                      ARRAY_COUNT(sGrottos) + ARRAY_COUNT(sBossRooms) <=
+                      ARRAY_COUNT(sGrottos) + ARRAY_COUNT(sBossRooms) + ARRAY_COUNT(sOwlStatues) <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
 
@@ -306,6 +335,16 @@ static const char* DoorName(s32 entrance) {
     for (const BossRoom& room : sBossRooms) {
         if (room.entrance == entrance) {
             return room.name;
+        }
+    }
+    for (const InteriorDoor& room : sCastleInnerDoors) {
+        if (room.inside == entrance || room.outside == entrance) {
+            return room.name;
+        }
+    }
+    for (const OwlStatue& owl : sOwlStatues) {
+        if (owl.entrance == entrance) {
+            return owl.name;
         }
     }
     for (const InteriorDoor& door : sInteriorDoors) {
@@ -431,6 +470,21 @@ static std::set<RandoRegionId> ReachableRegions(const std::map<s32, s32>& assign
     return reached;
 }
 
+// True if a logic region of `sceneId` has an exit to `entrance`, that is, `entrance` is one of that scene's exits.
+static bool IsExitOfScene(s32 entrance, s16 sceneId) {
+    const EntranceGraph& graph = GetEntranceGraph();
+    auto sources = graph.sources.find(entrance);
+    if (sources == graph.sources.end()) {
+        return false;
+    }
+    for (RandoRegionId regionId : sources->second) {
+        if (Logic::Regions[regionId].sceneId == sceneId) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed, bool decoupled,
                              std::map<s32, s32>& assigned) {
     const EntranceGraph& graph = GetEntranceGraph();
@@ -477,30 +531,54 @@ static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed,
             return false;
         }
         s32 from = frontier[Ship_Random(0, frontier.size())];
+        const int category = pool[from] / 2;
+        size_t categoryFrontier = 0;
+        for (s32 entrance : frontier) {
+            categoryFrontier += (pool[entrance] / 2 == category) ? 1 : 0;
+        }
         std::vector<s32>& candidates = targets[pool[from]];
         std::vector<size_t> order = RandomOrder(candidates.size());
 
+        // First pass (strict): the destination must also leave this pool something within reach, so a small pool
+        // doesn't close itself off while other pools still have room. Second pass: only the overall frontier counts.
         bool placed = false;
-        for (size_t index : order) {
-            s32 to = candidates[index];
-            std::map<s32, s32> layout = assigned;
-            layout[from] = to;
-            if (!decoupled) {
-                layout[partner[to]] = partner[from];
+        for (int strict = 1; strict >= 0 && !placed; strict--) {
+            for (size_t index : order) {
+                s32 to = candidates[index];
+                std::map<s32, s32> layout = assigned;
+                layout[from] = to;
+                if (!decoupled) {
+                    layout[partner[to]] = partner[from];
+                }
+                // Only look ahead when few entrances are left within reach, to keep generation quick.
+                if (layout.size() < pool.size() && (frontier.size() <= 3 || (strict && categoryFrontier <= 3))) {
+                    std::vector<s32> next = frontierOf(layout, ReachableRegions(layout, shuffled));
+                    if (next.empty()) {
+                        continue;
+                    }
+                    if (strict) {
+                        bool categoryLeft = false;
+                        bool categoryReachable = false;
+                        for (auto& [entrance, key] : pool) {
+                            categoryLeft |= key / 2 == category && !layout.count(entrance);
+                        }
+                        for (s32 entrance : next) {
+                            categoryReachable |= pool[entrance] / 2 == category;
+                        }
+                        if (categoryLeft && !categoryReachable) {
+                            continue;
+                        }
+                    }
+                }
+                candidates.erase(candidates.begin() + index);
+                if (!decoupled) {
+                    std::vector<s32>& back = targets[pool[partner[from]]];
+                    back.erase(std::find(back.begin(), back.end(), partner[from]));
+                }
+                assigned = std::move(layout);
+                placed = true;
+                break;
             }
-            // Only look ahead when few entrances are left within reach, to keep generation quick.
-            if (layout.size() < pool.size() && frontier.size() <= 3 &&
-                frontierOf(layout, ReachableRegions(layout, shuffled)).empty()) {
-                continue;
-            }
-            candidates.erase(candidates.begin() + index);
-            if (!decoupled) {
-                std::vector<s32>& back = targets[pool[partner[from]]];
-                back.erase(std::find(back.begin(), back.end(), partner[from]));
-            }
-            assigned = std::move(layout);
-            placed = true;
-            break;
         }
         if (!placed) {
             return false;
@@ -551,6 +629,9 @@ static bool ShuffleDoorEntrances() {
     if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_MINOR_DUNGEON_ENTRANCES]) {
         for (const InteriorDoor& dungeon : sMinorDungeonEntrances) {
             pairs.push_back({ dungeon.inside, dungeon.outside, 5 });
+        }
+        for (const InteriorDoor& room : sCastleInnerDoors) {
+            pairs.push_back({ room.inside, room.outside, 7 });
         }
     }
     if (pairs.empty()) {
@@ -652,6 +733,15 @@ void Shuffle() {
         }
     }
 
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_SOARING_DESTINATIONS]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sOwlStatues));
+
+        // Soaring to owl A lands at owl B.
+        for (size_t a = 0; a < destination.size(); a++) {
+            AddOverride(sOwlStatues[a].entrance, sOwlStatues[destination[a]].entrance);
+        }
+    }
+
     if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_BOSS_ROOMS]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sBossRooms));
 
@@ -729,6 +819,15 @@ bool IsShuffled(s32 entrance) {
     return GetOverride(entrance) != entrance;
 }
 
+bool IsOwlWarpEntrance(s32 entrance) {
+    for (const OwlStatue& owl : sOwlStatues) {
+        if (owl.entrance == entrance) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void WriteToSpoiler(nlohmann::json& spoiler) {
     auto& save = Save();
     spoiler["entrances"] = nlohmann::json::array();
@@ -749,6 +848,7 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             townIn = path.inside == from ? &path : townIn;
             townOut = path.outside == from ? &path : townOut;
         }
+        bool owlWarp = IsOwlWarpEntrance(from);
         bool bossRoom = false;
         for (const BossRoom& room : sBossRooms) {
             bossRoom |= room.entrance == from;
@@ -774,7 +874,9 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             templeOut = dungeon.outside == from ? &dungeon : templeOut;
         }
         std::string label;
-        if (bossRoom) {
+        if (owlWarp) {
+            label = std::string("Song of Soaring to ") + DoorName(from) + " -> " + DoorName(to);
+        } else if (bossRoom) {
             label = std::string("Way down to ") + DoorName(from) + " -> " + DoorName(to);
         } else if (townIn != nullptr) {
             label = std::string("Clock Town path to ") + townIn->name + " -> " + DoorName(to);
@@ -819,11 +921,16 @@ void ReadFromSpoiler(const nlohmann::json& spoiler) {
     }
 }
 
+// The entrance the exit hooks below already redirected for the transition that's about to start (-1: none), so the
+// transition catch-all doesn't redirect it a second time.
+static s32 sRedirectedEntrance = -1;
+
 void OnFileLoad() {
     COND_VB_SHOULD(VB_SET_NEXT_ENTRANCE, IS_RANDO && Save().entranceOverrideCount > 0, {
         u16* nextEntrance = va_arg(args, u16*);
         // Grotto holes have their own hook below; their logic entrances reuse real GROTTOS entrance values.
         s32 override = FindGrotto(*nextEntrance) != nullptr ? *nextEntrance : GetOverride(*nextEntrance);
+        sRedirectedEntrance = override;
         if (override != *nextEntrance) {
             SPDLOG_INFO("[EntranceShuffle] 0x{:04X} -> 0x{:04X}", *nextEntrance, override);
             *nextEntrance = override;
@@ -837,17 +944,33 @@ void OnFileLoad() {
         }
     });
 
-    // The turtle carries the player from Zora Cape into the Great Bay Temple with a cutscene transition (or a skip of
-    // it) instead of an exit, so catch that transition as it starts.
+    // Scripted exits that don't go through the exit code above: the turtle from Zora Cape into the Great Bay Temple,
+    // the Milk Bar bouncer, being thrown out of Sakon's Hideout or Deku Palace, cutscenes that end in another scene...
+    // Caught as the transition starts. Only an entrance that is an exit of the current scene is redirected, so
+    // void-outs and respawns (which return to where you came in) are left alone.
     COND_VB_SHOULD(VB_SETUP_TRANSITION, IS_RANDO && Save().entranceOverrideCount > 0, {
-        if (gPlayState != nullptr && gPlayState->sceneId == SCENE_31MISAKI &&
-            gPlayState->nextEntrance == ENTRANCE(GREAT_BAY_TEMPLE, 0)) {
-            s32 override = GetOverride(gPlayState->nextEntrance);
-            if (override != gPlayState->nextEntrance) {
-                SPDLOG_INFO("[EntranceShuffle] Turtle 0x{:04X} -> 0x{:04X}", gPlayState->nextEntrance, override);
-                gPlayState->nextEntrance = override;
+        if (gPlayState != nullptr) {
+            s32 next = gPlayState->nextEntrance;
+            if (next != sRedirectedEntrance && !IsGrottoEntrance(next) && IsExitOfScene(next, gPlayState->sceneId)) {
+                s32 override = GetOverride(next);
+                if (override != next) {
+                    SPDLOG_INFO("[EntranceShuffle] Scripted exit 0x{:04X} -> 0x{:04X}", next, override);
+                    gPlayState->nextEntrance = override;
+                }
             }
         }
+        sRedirectedEntrance = -1;
+    });
+
+    // Song of Soaring: the warp cutscene, the skipped cutscene and the pause-menu owl warp all go through here.
+    COND_VB_SHOULD(VB_SET_OWL_WARP_ENTRANCE, IS_RANDO && Save().entranceOverrideCount > 0, {
+        u16* nextEntrance = va_arg(args, u16*);
+        s32 override = GetOverride(*nextEntrance);
+        if (override != *nextEntrance) {
+            SPDLOG_INFO("[EntranceShuffle] Soaring to {} -> {}", DoorName(*nextEntrance), DoorName(override));
+            *nextEntrance = override;
+        }
+        sRedirectedEntrance = *nextEntrance;
     });
 
     COND_VB_SHOULD(VB_SET_GROTTO_ENTRANCE, IsGrottoShuffled(), {

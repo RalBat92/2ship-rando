@@ -62,6 +62,7 @@ static void HandleConfirmingState(PauseContext* pauseCtx, Input* input) {
             Message_CloseTextbox(gPlayState);
 
             gPlayState->nextEntrance = sOwlWarpEntrancesForMods[pauseCtx->cursorPoint[PAUSE_WORLD_MAP]];
+            GameInteractor_Should(VB_SET_OWL_WARP_ENTRANCE, true, &gPlayState->nextEntrance);
             gPlayState->transitionTrigger = TRANS_TRIGGER_START;
             gPlayState->transitionType = TRANS_TYPE_FADE_WHITE;
         } else { // No

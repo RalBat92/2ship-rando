@@ -21,6 +21,9 @@ bool IsShuffled(s32 entrance);
 bool IsGrottoShuffled();
 // True for the GROTTOS entrances the logic uses for shuffled grottos.
 bool IsShuffledGrotto(s32 entrance);
+
+// True for the entrances the Song of Soaring warps to.
+bool IsOwlWarpEntrance(s32 entrance);
 // The hole that leads into `grotto` in this seed.
 s32 GetGrottoHole(s32 grotto);
 // The logic's entrance for a shared grotto room (GROTTOS 4 and 10), from the hole's respawn data.

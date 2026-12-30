@@ -28,6 +28,7 @@ static void SkipSoaringCutscene(Actor* actor, bool* should) {
         gSaveContext.respawnFlag = -6;
     } else {
         gPlayState->nextEntrance = sOwlWarpEntrancesForMods[ocarinaMode - OCARINA_MODE_WARP_TO_GREAT_BAY_COAST];
+        GameInteractor_Should(VB_SET_OWL_WARP_ENTRANCE, true, &gPlayState->nextEntrance);
     }
 
     gPlayState->transitionTrigger = TRANS_TRIGGER_START;

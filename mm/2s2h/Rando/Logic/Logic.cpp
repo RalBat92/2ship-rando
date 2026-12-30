@@ -252,8 +252,11 @@ void FindReachableRegions(RandoRegionId currentRegion, std::set<RandoRegionId>& 
             // Climbing out of a grotto returns to the hole that led into it.
             connectedRegionId = GetGrottoHoleRegion(Rando::EntranceShuffle::GetGrottoHole(regionExit.returnEntrance));
         }
-        // A grotto hole's requirement is about opening the hole, not about the grotto behind it.
-        if (regionExit.condition() && (destination == exitId || grottoHole || CanUseVanillaExitTo(destination))) {
+        // A grotto hole's requirement is about opening the hole, not about the grotto behind it, and a Song of Soaring
+        // warp only needs the owl you pick, not the one you land at.
+        bool owlWarp = Rando::EntranceShuffle::IsOwlWarpEntrance(exitId);
+        if (regionExit.condition() &&
+            (destination == exitId || grottoHole || owlWarp || CanUseVanillaExitTo(destination))) {
             auto& targetRegion = Regions[connectedRegionId];
             RegionTimeState incomingState = { .timeSlices = currentTime,
                                               .canStayOverTime = targetRegion.canStayOverTime };

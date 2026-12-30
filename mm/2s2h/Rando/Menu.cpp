@@ -722,9 +722,10 @@ static void DrawLogicConditionsTab() {
         "Shuffle Interior Entrances", Rando::StaticData::Options[RO_SHUFFLE_INTERIOR_ENTRANCES].cvar,
         UIWidgets::CheckboxOptions().Tooltip(
             "Doors to houses, shops, Great Fairy Fountains, Zora Hall and its rooms, the Milk Bar, the Deku King's "
-            "Chamber, the Astral Observatory, Pinnacle Rock, the race tracks and similar places lead to a random one "
+            "Chamber, the Astral Observatory, Pinnacle Rock, the race tracks, Sakon's Hideout and similar places lead "
+            "to a random one "
             "of them. Leaving puts you back outside the door you came in through. Every place stays reachable.\n\n"
-            "Not shuffled: grottos (see below), dungeons, the Clock Tower, Sakon's Hideout and the Moon.\n\n"
+            "Not shuffled: grottos (see below), dungeons, the Clock Tower and the Moon.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
         "Shuffle Grottos", Rando::StaticData::Options[RO_SHUFFLE_GROTTOS].cvar,
@@ -765,8 +766,9 @@ static void DrawLogicConditionsTab() {
         UIWidgets::CheckboxOptions().Tooltip(
             "The entrances of the smaller dungeons lead into a random one of them: Swamp Spider House, Oceanside "
             "Spider House, Pirates' Fortress, Beneath the Well, Ancient Castle of Ikana, Secret Shrine and both "
-            "graves into Beneath the Graveyard. Leaving through the entrance returns you to the door you came in "
-            "through.\n\n"
+            "graves into Beneath the Graveyard. The way from Beneath the Well into the castle and the door to Igos "
+            "du Ikana's throne room are shuffled with them. Leaving through the entrance returns you to the door you "
+            "came in through.\n\n"
             "Getting through a door still needs what it needs in the vanilla game (the graves open only on their "
             "night with the Captain's Hat).\n\n"
             "Ignored with Vanilla logic."));
@@ -781,6 +783,12 @@ static void DrawLogicConditionsTab() {
         UIWidgets::CheckboxOptions().Tooltip(
             "Going down to a temple's boss takes you to a random boss instead: Odolwa, Goht, Gyorg or Twinmold. "
             "Beating the boss still warps you to that boss's own area.\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Song of Soaring Destinations", Rando::StaticData::Options[RO_SHUFFLE_SOARING_DESTINATIONS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Soaring to an owl statue lands you at a random owl statue instead. You still pick from the statues you "
+            "have activated, and saving at a statue and loading the save puts you back at that statue.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
         "Mix Entrance Pools", Rando::StaticData::Options[RO_MIX_ENTRANCE_POOLS].cvar,

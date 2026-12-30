@@ -2260,6 +2260,14 @@ typedef enum {
     // true
     // ```
     // #### `args`
+    // - `*u16` (play->nextEntrance, an owl statue entrance)
+    VB_SET_OWL_WARP_ENTRANCE,
+
+    // #### `result`
+    // ```c
+    // true
+    // ```
+    // #### `args`
     // - `*Player`
     // - `u32` (damage flags)
     VB_SET_PLAYER_CYLINDER_OC_FLAGS,

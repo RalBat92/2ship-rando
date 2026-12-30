@@ -6,6 +6,7 @@
 
 #include "prevent_bss_reordering.h"
 #include "z_en_test7.h"
+#include "2s2h/GameInteractor/GameInteractor.h"
 #include "objects/gameplay_keep/gameplay_keep.h"
 
 #define FLAGS                                                                                              \
@@ -665,6 +666,7 @@ void EnTest7_WarpCsWarp(EnTest7* this, PlayState* play) {
     } else {
         play->nextEntrance =
             sOwlWarpEntrances[OWL_WARP_CS_GET_OCARINA_MODE(&this->actor) - OCARINA_MODE_WARP_TO_GREAT_BAY_COAST];
+        GameInteractor_Should(VB_SET_OWL_WARP_ENTRANCE, true, &play->nextEntrance);
         if ((play->nextEntrance == ENTRANCE(SOUTHERN_SWAMP_POISONED, 10)) &&
             CHECK_WEEKEVENTREG(WEEKEVENTREG_CLEARED_WOODFALL_TEMPLE)) {
             play->nextEntrance = ENTRANCE(SOUTHERN_SWAMP_CLEARED, 10);
