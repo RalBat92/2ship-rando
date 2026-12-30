@@ -721,10 +721,10 @@ static void DrawLogicConditionsTab() {
     UIWidgets::CVarCheckbox(
         "Shuffle Interior Entrances", Rando::StaticData::Options[RO_SHUFFLE_INTERIOR_ENTRANCES].cvar,
         UIWidgets::CheckboxOptions().Tooltip(
-            "Doors to houses, shops, Great Fairy Fountains and Zora Hall rooms lead to a random one of those "
-            "interiors. Leaving an interior puts you back outside the door you came in through.\n\n"
-            "Not shuffled: grottos (see below), dungeons, the Clock Tower, the Milk Bar and interiors with scripted "
-            "entries.\n\n"
+            "Doors to houses, shops, Great Fairy Fountains, Zora Hall and its rooms, the Milk Bar, the Deku King's "
+            "Chamber, the Astral Observatory, Pinnacle Rock, the race tracks and similar places lead to a random one "
+            "of them. Leaving puts you back outside the door you came in through. Every place stays reachable.\n\n"
+            "Not shuffled: grottos (see below), dungeons, the Clock Tower, Sakon's Hideout and the Moon.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
         "Shuffle Grottos", Rando::StaticData::Options[RO_SHUFFLE_GROTTOS].cvar,
@@ -769,6 +769,18 @@ static void DrawLogicConditionsTab() {
             "through.\n\n"
             "Getting through a door still needs what it needs in the vanilla game (the graves open only on their "
             "night with the Captain's Hat).\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Clock Town Connections", Rando::StaticData::Options[RO_SHUFFLE_CLOCK_TOWN_CONNECTIONS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "The paths between South, East, North and West Clock Town and the Laundry Pool lead to a random one of "
+            "them. Leaving the way you came returns you to the path you took. Every place stays reachable.\n\n"
+            "Ignored with Vanilla logic."));
+    UIWidgets::CVarCheckbox(
+        "Shuffle Boss Rooms", Rando::StaticData::Options[RO_SHUFFLE_BOSS_ROOMS].cvar,
+        UIWidgets::CheckboxOptions().Tooltip(
+            "Going down to a temple's boss takes you to a random boss instead: Odolwa, Goht, Gyorg or Twinmold. "
+            "Beating the boss still warps you to that boss's own area.\n\n"
             "Ignored with Vanilla logic."));
     UIWidgets::CVarCheckbox(
         "Mix Entrance Pools", Rando::StaticData::Options[RO_MIX_ENTRANCE_POOLS].cvar,

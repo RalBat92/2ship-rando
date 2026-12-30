@@ -216,10 +216,59 @@ static const Grotto sGrottos[] = {
 };
 // clang-format on
 
+// More interiors, shuffled with the ones above. Some have two doors (Deku King's Chamber, Astral Observatory, Zora
+// Hall, Gorman Track): each door is its own pair, and the shuffle keeps every place reachable.
+// clang-format off
+static const InteriorDoor sSpecialInteriors[] = {
+    { ENTRANCE(MILK_BAR, 0),           ENTRANCE(EAST_CLOCK_TOWN, 11),              "Milk Bar" },
+    { ENTRANCE(CURIOSITY_SHOP, 1),     ENTRANCE(LAUNDRY_POOL, 1),                  "Curiosity Shop Back Room" },
+    { ENTRANCE(ASTRAL_OBSERVATORY, 0), ENTRANCE(EAST_CLOCK_TOWN, 2),               "Bombers' Hideout" },
+    { ENTRANCE(ASTRAL_OBSERVATORY, 1), ENTRANCE(TERMINA_FIELD, 9),                 "Astral Observatory" },
+    { ENTRANCE(DEKU_SHRINE, 0),        ENTRANCE(DEKU_PALACE, 4),                   "Deku Shrine" },
+    { ENTRANCE(DEKU_KINGS_CHAMBER, 0), ENTRANCE(DEKU_PALACE, 2),                   "Deku King's Chamber" },
+    { ENTRANCE(DEKU_KINGS_CHAMBER, 1), ENTRANCE(DEKU_PALACE, 3),                   "Deku King's Chamber (Monkey)" },
+    { ENTRANCE(ZORA_HALL, 0),          ENTRANCE(ZORA_CAPE, 1),                     "Zora Hall" },
+    { ENTRANCE(ZORA_HALL, 1),          ENTRANCE(ZORA_CAPE, 2),                     "Zora Hall (Side)" },
+    { ENTRANCE(WATERFALL_RAPIDS, 0),   ENTRANCE(ZORA_CAPE, 4),                     "Waterfall Rapids" },
+    { ENTRANCE(PINNACLE_ROCK, 0),      ENTRANCE(GREAT_BAY_COAST, 3),               "Pinnacle Rock" },
+    { ENTRANCE(GORMAN_TRACK, 0),       ENTRANCE(MILK_ROAD, 3),                     "Gorman Track" },
+    { ENTRANCE(GORMAN_TRACK, 3),       ENTRANCE(MILK_ROAD, 2),                     "Gorman Track (Back)" },
+    { ENTRANCE(GORON_RACETRACK, 0),    ENTRANCE(PATH_TO_GORON_VILLAGE_WINTER, 2),  "Goron Racetrack" },
+};
+// clang-format on
+
+// Paths between the parts of Clock Town. `inside` is the side away from South Clock Town.
+// clang-format off
+static const InteriorDoor sClockTownConnections[] = {
+    { ENTRANCE(EAST_CLOCK_TOWN, 1),  ENTRANCE(SOUTH_CLOCK_TOWN, 7), "East Clock Town (from South, upper)" },
+    { ENTRANCE(EAST_CLOCK_TOWN, 3),  ENTRANCE(SOUTH_CLOCK_TOWN, 2), "East Clock Town (from South)" },
+    { ENTRANCE(NORTH_CLOCK_TOWN, 2), ENTRANCE(SOUTH_CLOCK_TOWN, 4), "North Clock Town (from South)" },
+    { ENTRANCE(WEST_CLOCK_TOWN, 2),  ENTRANCE(SOUTH_CLOCK_TOWN, 3), "West Clock Town (from South)" },
+    { ENTRANCE(WEST_CLOCK_TOWN, 1),  ENTRANCE(SOUTH_CLOCK_TOWN, 5), "West Clock Town (from South, upper)" },
+    { ENTRANCE(NORTH_CLOCK_TOWN, 1), ENTRANCE(EAST_CLOCK_TOWN, 5),  "North Clock Town (from East)" },
+    { ENTRANCE(LAUNDRY_POOL, 0),     ENTRANCE(SOUTH_CLOCK_TOWN, 6), "Laundry Pool" },
+};
+// clang-format on
+
+// Boss rooms: the way down to each boss is one way (beating the boss warps you out), so these only lead in. The blue
+// warp still takes you to the area of the boss you beat.
+struct BossRoom {
+    s32 entrance;
+    const char* name;
+};
+
+static const BossRoom sBossRooms[] = {
+    { ENTRANCE(ODOLWAS_LAIR, 0), "Odolwa's Lair" },
+    { ENTRANCE(GOHTS_LAIR, 0), "Goht's Lair" },
+    { ENTRANCE(GYORGS_LAIR, 0), "Gyorg's Lair" },
+    { ENTRANCE(TWINMOLDS_LAIR, 0), "Twinmold's Lair" },
+};
+
 static_assert((ARRAY_COUNT(sInteriorDoors) + ARRAY_COUNT(sFieldExits) + ARRAY_COUNT(sAreaExits) +
-               ARRAY_COUNT(sDungeonEntrances) + ARRAY_COUNT(sMinorDungeonEntrances)) *
+               ARRAY_COUNT(sDungeonEntrances) + ARRAY_COUNT(sMinorDungeonEntrances) + ARRAY_COUNT(sSpecialInteriors) +
+               ARRAY_COUNT(sClockTownConnections)) *
                           2 +
-                      ARRAY_COUNT(sGrottos) <=
+                      ARRAY_COUNT(sGrottos) + ARRAY_COUNT(sBossRooms) <=
                   RANDO_ENTRANCE_OVERRIDES_MAX,
               "Entrance table too small");
 
@@ -244,6 +293,21 @@ static const Grotto* FindGrotto(s32 id) {
 }
 
 static const char* DoorName(s32 entrance) {
+    for (const InteriorDoor& door : sSpecialInteriors) {
+        if (door.inside == entrance || door.outside == entrance) {
+            return door.name;
+        }
+    }
+    for (const InteriorDoor& path : sClockTownConnections) {
+        if (path.inside == entrance || path.outside == entrance) {
+            return path.name;
+        }
+    }
+    for (const BossRoom& room : sBossRooms) {
+        if (room.entrance == entrance) {
+            return room.name;
+        }
+    }
     for (const InteriorDoor& door : sInteriorDoors) {
         if (door.inside == entrance || door.outside == entrance) {
             return door.name;
@@ -452,16 +516,26 @@ static bool ShuffleConnected(const std::vector<EntrancePair>& pairs, bool mixed,
     return std::includes(reached.begin(), reached.end(), vanilla.begin(), vanilla.end());
 }
 
-static bool ShuffleMixedOrDecoupled() {
+static bool ShuffleDoorEntrances() {
     std::vector<EntrancePair> pairs;
     if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
         for (const InteriorDoor& door : sInteriorDoors) {
             pairs.push_back({ door.inside, door.outside, 1 });
         }
     }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
+        for (const InteriorDoor& door : sSpecialInteriors) {
+            pairs.push_back({ door.inside, door.outside, 1 });
+        }
+    }
     if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_FIELD_EXITS]) {
         for (const InteriorDoor& exit : sFieldExits) {
             pairs.push_back({ exit.inside, exit.outside, 2 });
+        }
+    }
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_CLOCK_TOWN_CONNECTIONS]) {
+        for (const InteriorDoor& path : sClockTownConnections) {
+            pairs.push_back({ path.inside, path.outside, 6 });
         }
     }
     if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_AREA_EXITS]) {
@@ -496,7 +570,7 @@ static bool ShuffleMixedOrDecoupled() {
             return true;
         }
     }
-    SPDLOG_ERROR("[EntranceShuffle] Couldn't build a connected mixed/decoupled layout, falling back to separate pools");
+    SPDLOG_ERROR("[EntranceShuffle] Couldn't build a connected layout, falling back to separate pools");
     return false;
 }
 
@@ -504,11 +578,9 @@ void Shuffle() {
     auto& save = Save();
     save.entranceOverrideCount = 0;
 
-    // Mixed or decoupled entrances replace the separate shuffles below, except for grottos.
-    bool separatePools = true;
-    if (RANDO_SAVE_OPTIONS[RO_MIX_ENTRANCE_POOLS] || RANDO_SAVE_OPTIONS[RO_DECOUPLE_ENTRANCES]) {
-        separatePools = !ShuffleMixedOrDecoupled();
-    }
+    // Every door-like entrance goes through the connected shuffle (pools kept apart unless mixed). The separate
+    // shuffles below are only a fallback if it can't build a layout; grottos and boss rooms are always separate.
+    bool separatePools = !ShuffleDoorEntrances();
 
     if (separatePools && RANDO_SAVE_OPTIONS[RO_SHUFFLE_INTERIOR_ENTRANCES]) {
         std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sInteriorDoors));
@@ -577,6 +649,15 @@ void Shuffle() {
             const InteriorDoor& dungeon = sMinorDungeonEntrances[destination[a]];
             AddOverride(door.inside, dungeon.inside);
             AddOverride(dungeon.outside, door.outside);
+        }
+    }
+
+    if (RANDO_SAVE_OPTIONS[RO_SHUFFLE_BOSS_ROOMS]) {
+        std::vector<size_t> destination = RandomOrder(ARRAY_COUNT(sBossRooms));
+
+        // Going down to boss A leads into boss B's room.
+        for (size_t a = 0; a < destination.size(); a++) {
+            AddOverride(sBossRooms[a].entrance, sBossRooms[destination[a]].entrance);
         }
     }
 
@@ -659,6 +740,19 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
         for (const InteriorDoor& door : sInteriorDoors) {
             goingIn |= door.inside == from;
         }
+        for (const InteriorDoor& door : sSpecialInteriors) {
+            goingIn |= door.inside == from;
+        }
+        const InteriorDoor* townIn = nullptr;
+        const InteriorDoor* townOut = nullptr;
+        for (const InteriorDoor& path : sClockTownConnections) {
+            townIn = path.inside == from ? &path : townIn;
+            townOut = path.outside == from ? &path : townOut;
+        }
+        bool bossRoom = false;
+        for (const BossRoom& room : sBossRooms) {
+            bossRoom |= room.entrance == from;
+        }
         for (const InteriorDoor& exit : sFieldExits) {
             fieldExit |= exit.inside == from || exit.outside == from;
             goingIn |= exit.inside == from;
@@ -680,7 +774,13 @@ void WriteToSpoiler(nlohmann::json& spoiler) {
             templeOut = dungeon.outside == from ? &dungeon : templeOut;
         }
         std::string label;
-        if (templeIn != nullptr) {
+        if (bossRoom) {
+            label = std::string("Way down to ") + DoorName(from) + " -> " + DoorName(to);
+        } else if (townIn != nullptr) {
+            label = std::string("Clock Town path to ") + townIn->name + " -> " + DoorName(to);
+        } else if (townOut != nullptr) {
+            label = std::string("Leaving ") + townOut->name + " toward South Clock Town -> " + DoorName(to);
+        } else if (templeIn != nullptr) {
             label = std::string(templeIn->name) + " entrance -> " + DoorName(to);
         } else if (templeOut != nullptr) {
             label = std::string("Leaving ") + templeOut->name + " -> outside " + DoorName(to);
